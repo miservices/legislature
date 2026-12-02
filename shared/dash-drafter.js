@@ -4,7 +4,7 @@
 import { db, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from "./fb.js";
 import { esc, COMMITTEES } from "./util.js?v=2";
 import { blocks, carryMarks, parseInline, serializeRuns, runsText, clean, dirLine, chapterLine, parseAct, cleanMd, fromDraft, billHtml, billPdf, preambleParts, introDate, fitPages, docTitle } from "./docs.js?v=4";
-import { todayISO } from "./dash-core.js?v=2";
+import { todayISO, chipPicker } from "./dash-core.js?v=3";
 
 const SECRE = /^\s*(Sec\.\s*)(\d+[A-Za-z]*)(\.)/;
 const NB = /\u00a0/g;
@@ -121,7 +121,7 @@ function setSel(block, a, b = a) {
 /* ---------------------------------------------------------------- the page */
 export async function mountDrafter(ctx) {
   const root = ctx.panel, uid = ctx.uid, me = ctx.acct.name;
-  let introNo = "", citeTitle = NOTITLE, lastAction = "create", draft = null, nameTouched = false, dirty = false, timer = null, tab = "edit", saving = Promise.resolve(), acts = null;
+  let actPicker = null, introNo = "", citeTitle = NOTITLE, lastAction = "create", draft = null, nameTouched = false, dirty = false, timer = null, tab = "edit", saving = Promise.resolve(), acts = null;
   const $ = s => root.querySelector(s);
   const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + id : ""));
   const stamp = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -176,9 +176,9 @@ export async function mountDrafter(ctx) {
           <div class="card"><h3>${res ? "Resolution" : "Bill"} details</h3>
             ${res ? "" : `<div class="field"><label>This bill will</label><select id="dAction"><option value="create">Create a new act</option><option value="amend">Amend an existing act</option><option value="repeal">Repeal an act</option></select></div>
             <div class="field" id="fTitle"><label>Title of the new act</label><input id="dTitle" placeholder="executive organization act"></div>
-            <div class="field" id="fTarget"><label>Act being amended or repealed</label><input id="dTarget" placeholder="1972 PA 348"></div>`}
+            <div class="field" id="fTarget"><label>Act being amended or repealed *</label><div id="dActPick"></div><input id="dTarget" type="hidden"><div class="hint">Search by number or title and select the act.</div></div>`}
             <div class="field"><label id="lPurpose">${res ? "Resolution reads" : "Purpose"}</label><textarea id="dPurpose" rows="5" placeholder="${res ? "to urge… / to commend…" : "to govern criminal procedure; to provide for bail; and to repeal inconsistent acts"}"></textarea></div>
-            <div class="field"><label>Suggested committee</label><select id="dCom"><option value="">No preference</option>${COMMITTEES.map(c => `<option>${esc(c)}</option>`).join("")}</select></div></div>
+            <div class="field"><label>Recommended committee *</label><select id="dCom"><option value="">Select a committee…</option>${COMMITTEES.map(c => `<option>${esc(c)}</option>`).join("")}</select></div></div>
           <div class="card"><h3>Writing tips</h3><div class="hint" style="line-height:1.55">• One paragraph per line; <b>Sec. 1.</b> bolds itself.<br>• Sec. 1 and the effective-date section are added for you. <b>+ Section</b> adds the next number before the effective-date section.<br>• To change existing law use <b>Amend an act…</b>: it inserts the current text; <s>strike</s> what goes and <u>underline</u> what's new.<br>• Keep an amended section's lines together; a blank line ends it.</div></div>
         </aside></div>
       <div id="panePrev" class="dr-prev" ${tab === "preview" ? "" : "hidden"}></div></div>`;
@@ -186,15 +186,24 @@ export async function mountDrafter(ctx) {
     ed.innerHTML = mdToHtml(draft.md); toggleEmpty();
     if (!res) { $("#dAction").value = draft.action || "create"; $("#dTitle").value = draft.actTitle || ""; $("#dTarget").value = draft.target || ""; }
     $("#dPurpose").value = draft.purpose || ""; $("#dCom").value = draft.committee || "";
-    syncFields(); drawPre(); refreshNo();
+    syncFields(); drawPre(); refreshNo(); if (!res) initActPicker();
     document.execCommand("defaultParagraphSeparator", false, "div");
     if (tab === "preview") drawPreview();
+  }
+  async function initActPicker() {
+    const list = await loadActs(); if (!$("#dActPick")) return;
+    const m = String(draft.target || "").match(/PA\s+(\d+)/);
+    actPicker = chipPicker($("#dActPick"), { options: list.map(a => ({ value: String(a.number), label: `${a.year} PA ${a.number} — ${a.title}` })), values: m ? m[1] : "", single: true, placeholder: "Search public acts…", onChange: pickAct });
+  }
+  function pickAct(v) {
+    const a = (acts || []).find(x => String(x.number) === String(v));
+    $("#dTarget").value = a ? `${a.year} PA ${a.number}` : ""; $("#dTitle").value = a ? a.title || "" : "";
+    readMeta(); drawPre(); queueSave();
   }
   const syncFields = () => {
     const a = $("#dAction")?.value || "create";
     if (!$("#fTitle")) return;
-    $("#fTarget").hidden = a === "create";
-    $("#fTitle").querySelector("label").textContent = a === "create" ? "Title of the new act" : "Title of the act";
+    $("#fTarget").hidden = a === "create"; $("#fTitle").hidden = a !== "create";
     $("#lPurpose").textContent = a === "create" ? "Purpose" : "Sections affected";
     $("#dPurpose").placeholder = a === "create" ? "to organize the executive and administrative agencies of state government; and to establish principal departments" : "by amending section 9 being MCL 554.609";
   };
@@ -205,7 +214,9 @@ export async function mountDrafter(ctx) {
     else {
       try {
         const snap = await getDocs(collection(db, draft.type === "Resolution" ? "resolutions" : "bills"));
-        introNo = String(snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0) + 1);
+        let max = snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0);
+        try { (await getDocs(collection(db, "proposals"))).docs.forEach(d => { const x = d.data(); if (x.status === "Pending" && (x.type === "Resolution") === (draft.type === "Resolution")) max = Math.max(max, Number(x.number) || 0); }); } catch {}
+        introNo = String(max + 1);
       } catch (e) { console.error(e); }
     }
     const h = $("#dHead"); if (h) h.textContent = `${draft.type === "Resolution" ? "RESOLUTION" : "BILL"} NO. ${introNo || "___"}`;
@@ -338,7 +349,7 @@ export async function mountDrafter(ctx) {
     const list = await loadActs();
     const bg = document.createElement("div"); bg.className = "modal-bg";
     bg.innerHTML = `<div class="modal"><h3>Amend an existing act</h3>
-      <div class="field"><label>Public act</label><select id="mAct"><option value="">Choose an act…</option>${list.map(a => `<option value="${esc(a.number)}">${esc(a.year)} PA ${esc(a.number)} — ${esc(a.title)}</option>`).join("")}</select></div>
+      <div class="field"><label>Public act</label><div id="mActPick"></div></div>
       <div class="field"><label>What to do</label><select id="mOp"><option value="amend">Amend a section (rewrite it)</option><option value="repeal">Repeal a section</option><option value="add">Add a new section</option></select></div>
       <div class="field" id="mSecW"><label>Section</label><select id="mSec"></select></div>
       <div class="field" id="mNewW" hidden><label>New section number</label><input id="mNew" placeholder="e.g. 3a"></div>
@@ -346,21 +357,22 @@ export async function mountDrafter(ctx) {
       <div id="mNote" class="hint"></div>
       <div class="form-actions"><button class="btn btn-primary" id="mGo" disabled>Insert</button><button class="btn btn-outline" id="mX">Cancel</button></div></div>`;
     document.body.appendChild(bg);
-    const q = s => bg.querySelector(s); let secs = [], actDoc = null;
+    const q = s => bg.querySelector(s); let secs = [], actDoc = null, actN = "";
     const refresh = () => {
       const op = q("#mOp").value; q("#mSecW").hidden = op === "add"; q("#mNewW").hidden = op !== "add";
       q("#mSec").innerHTML = secs.filter(s => !s.repealed).map(s => `<option value="${esc(s.n)}">Sec. ${esc(s.n)}</option>`).join("");
       q("#mGo").disabled = !actDoc || (op !== "add" && !q("#mSec").value);
     };
-    q("#mAct").onchange = async () => {
-      const n = q("#mAct").value; secs = []; actDoc = null; q("#mNote").textContent = ""; refresh(); if (!n) return;
+    const onAct = async n => {
+      actN = n; secs = []; actDoc = null; q("#mNote").textContent = ""; refresh(); if (!n) return;
       const s = await getDoc(doc(db, "documents", "act-" + n));
       if (s.exists()) { actDoc = s.data(); secs = parseAct(actDoc.md); } else q("#mNote").textContent = "This act has no digital text on file, so its sections can't be amended from here.";
       refresh();
     };
+    chipPicker(q("#mActPick"), { options: list.map(a => ({ value: String(a.number), label: `${a.year} PA ${a.number} — ${a.title}` })), single: true, placeholder: "Search public acts…", onChange: onAct });
     q("#mOp").onchange = refresh; q("#mX").onclick = () => bg.remove(); bg.addEventListener("mousedown", e => { if (e.target === bg) bg.remove(); });
     q("#mGo").onclick = () => {
-      const n = q("#mAct").value, op = q("#mOp").value, act = list.find(a => String(a.number) === n), name = `${actDoc.title || act.title} (${act.year} PA ${act.number})`;
+      const n = actN, op = q("#mOp").value, act = list.find(a => String(a.number) === n), name = `${actDoc.title || act.title} (${act.year} PA ${act.number})`;
       const sec = op === "add" ? q("#mNew").value.trim() : q("#mSec").value;
       if (!sec) { q("#mNote").textContent = "Enter the new section number."; return; }
       const num = nextSec(), ed = $("#ed"), has = ed.textContent.trim() || ed.querySelector(".dir");
@@ -378,7 +390,7 @@ export async function mountDrafter(ctx) {
         if (ac.value === "create" && !$("#dTitle").value) { ac.value = "amend"; swapDefault(); }
         if (ac.value !== "create") {
           const mcl = q("#mMcl").value.trim().replace(/^MCL\s*/i, ""), part = `${op === "amend" ? "amending" : op === "repeal" ? "repealing" : "adding"} section ${sec}${mcl ? " being MCL " + mcl : ""}`, pu = $("#dPurpose").value.trim().replace(/\.$/, "");
-          if (!$("#dTarget").value) $("#dTarget").value = `${act.year} PA ${act.number}`;
+          if (!$("#dTarget").value) { $("#dTarget").value = `${act.year} PA ${act.number}`; if (actPicker) actPicker.set(String(act.number)); }
           if (!$("#dTitle").value) $("#dTitle").value = actDoc.title || act.title || "";
           $("#dPurpose").value = pu ? `${pu}; and by ${part}` : `by ${part}`;
           syncFields(); readMeta(); drawPre(); queueSave();
@@ -394,22 +406,24 @@ export async function mountDrafter(ctx) {
     if (!hasSec) return ctx.flash("Add at least one numbered section (use + Section).", "err");
     if (draft.type !== "Resolution") {
       if (draft.action === "create" && !draft.actTitle) return ctx.flash("Enter the title of the new act in the details panel.", "err");
-      if (draft.action !== "create" && !draft.target) return ctx.flash("Enter the act being amended or repealed in the details panel.", "err");
+      if (draft.action !== "create" && !draft.target) return ctx.flash("Search and select the act being amended or repealed in the details panel.", "err");
       if (draft.action !== "create" && !draft.actTitle) return ctx.flash("Enter the title of that act in the details panel.", "err");
     }
+    if (!draft.substituteFor && !draft.committee) return ctx.flash("Select a recommended committee in the details panel.", "err");
     if (!draft.purpose) return ctx.flash("Add a purpose so the bill has a description.", "err");
     if (!confirm(draft.substituteFor ? `Publish this as ${draft.vtype === "amended" ? "an amended version" : "a substitute"} of Bill No. ${draft.substituteFor}?` : "Submit this for introduction? You won't be able to edit the submitted copy.")) return;
     btn.disabled = true;
     try {
       if (draft.substituteFor) await publishSubstitute();
       else {
+        await refreshNo();
         await addDoc(collection(db, "proposals"), {
           type: draft.type, title: draft.name, actTitle: draft.actTitle || "", action: draft.action || "create", target: draft.target || "", purpose: draft.purpose,
-          description: draft.purpose, committee: draft.committee || "", md: draft.md, sponsorUid: uid, sponsorName: me, status: "Pending", createdAt: serverTimestamp()
+          description: draft.purpose, committee: draft.committee || "", md: draft.md, number: Number(introNo) || null, sponsorUid: uid, sponsorName: me, status: "Pending", createdAt: serverTimestamp()
         });
         await deleteDoc(doc(db, "drafts", draft.id));
       }
-      const msg = draft.substituteFor ? (draft.vtype === "amended" ? "Amended version published." : "Substitute published.") : "Submitted. The Clerk's office will review it.";
+      const msg = draft.substituteFor ? (draft.vtype === "amended" ? "Amended version published." : "Substitute published.") : "Submitted. It is now in Review proposals; the Speaker refers it to a committee (the one you recommended if it is not referred within 10 days).";
       draft = null; dirty = false; await showList(); ctx.flash(msg);
     } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't submit: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
   }
@@ -422,7 +436,7 @@ export async function mountDrafter(ctx) {
     const batch = writeBatch(db);
     batch.set(doc(db, "documents", id), { ref, type: ty, kind: "bill", sub: seq, label, number: Number(n), title: draft.actTitle || "", action: draft.action || "create", target: draft.target || "", purpose: draft.purpose,
       sponsors: b.sponsors || "", committee: b.committee || "", date: todayISO(), md: draft.md, createdBy: me, updatedAt: serverTimestamp() });
-    batch.update(bref, { docLinks: [...(b.docLinks || []).filter(l => l.id !== id), { label, id }], history: [...(b.history || []), `${label} ${am ? "adopted" : "offered"} — ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`], updatedAt: serverTimestamp(), updatedBy: me });
+    batch.update(bref, { docLinks: [...(b.docLinks || []).filter(l => l.id !== id), { label, id }], history: [...(b.history || []), `${label} offered — ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`], updatedAt: serverTimestamp(), updatedBy: me });
     batch.delete(doc(db, "drafts", draft.id));
     await batch.commit();
   }

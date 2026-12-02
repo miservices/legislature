@@ -5,12 +5,16 @@ import {
 } from "./fb.js";
 import { esc, asList, natCompare, badgeClass, tsDate, COMMITTEES, docEmbed, docVersionLinks } from "./util.js?v=2";
 import { extractDirectives, billToActMd, applyDirective, cleanMd, fullDate } from "./docs.js?v=4";
-import { mountDrafter } from "./dash-drafter.js?v=2";
+import { mountDrafter } from "./dash-drafter.js?v=3";
+import { mountCommittees } from "./dash-committees.js?v=1";
+import { mountSessions } from "./dash-sessions.js?v=1";
+import { mountCodify } from "./dash-codify.js?v=1";
+import * as P from "./dash-process.js?v=1";
 import { BILL_STATUSES, RES_STATUSES } from "./bills-view.js?v=2";
 import {
   startDash, BASE, todayISO, longDate, addDays, load, invalidate, stamp, dated, appendHistory, syncAmendments, writePublicAct,
   prepare, buildForm, fmt, headerHtml, factsHtml, proseHtml, docsHtml, auditHtml, prepActions, actionBarHtml, pickAction
-} from "./dash-core.js?v=2";
+} from "./dash-core.js?v=3";
 
 /* ================================================================
    Overview
@@ -21,7 +25,9 @@ const safe = async fn => { try { return await fn(); } catch { return null; } };
 
 async function overview(ctx) {
   const acct = ctx.acct, admin = ctx.isAdmin;
-  const cms = (acct.committees || []).map(c => typeof c === "string" ? { committee: c, position: "Member" } : { committee: c.committee, position: c.position || "Member" }).filter(c => c.committee);
+  const rosters = (await safe(() => load("committees"))) || [];
+  const fromRoster = rosters.flatMap(c => (c.members || []).filter(m => m.name === acct.name).map(m => ({ committee: c.name, position: m.position || "Member" })));
+  const cms = fromRoster.length ? fromRoster : (acct.committees || []).map(c => typeof c === "string" ? { committee: c, position: "Member" } : { committee: c.committee, position: c.position || "Member" }).filter(c => c.committee);
   const since = tsDate(acct.createdAt);
   ctx.panel.innerHTML = `
     <div class="card hello"><div class="who"><div class="av">${esc(initials(acct.name))}</div>
@@ -75,7 +81,7 @@ function propCard(p, mineView) {
       <span class="meta">${esc(p.sponsorName || "")}${when ? " · " + esc(when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })) : ""}</span></div>
     <h3>${esc(p.title)}</h3>
     ${p.description ? `<p>${esc(p.description)}</p>` : ""}
-    <div class="meta" style="margin:.4rem 0">${p.committee ? "Suggested committee: " + esc(p.committee) : ""}</div>
+    <div class="meta" style="margin:.4rem 0">${p.committee ? "Recommended committee: " + esc(p.committee) : ""}</div>
     ${p.reviewNote ? `<div class="msg warn" style="margin:.5rem 0">${esc(p.reviewNote)}</div>` : ""}
     ${p.md ? `<a class="btn btn-outline btn-sm" href="${docHref("proposal/" + esc(p.id))}" target="_blank" rel="noopener">Read the ${esc(p.type.toLowerCase())} text &nearr;</a>` : ""}${docEmbed("Open draft", p.driveUrl)}
     ${mineView && p.status === "Pending" ? `<div style="margin-top:.7rem"><button class="btn btn-danger btn-sm" data-act="withdraw" data-id="${esc(p.id)}">Withdraw</button></div>` : ""}
@@ -106,59 +112,93 @@ async function proposals(ctx) {
 /* ================================================================
    Review proposals
    ================================================================ */
+const isoOf = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const ageDays = p => { const t = tsDate(p.createdAt); return t ? Math.floor((Date.now() - t.getTime()) / 864e5) : 0; };
+
+/* Create the bill/resolution record for a proposal and refer it to a committee. auto = the Speaker did not act within 10 days. */
+async function introduceProposal(ctx, p, { number, committee, auto }) {
+  const coll = p.type === "Resolution" ? "resolutions" : "bills", res = coll === "resolutions";
+  let num = Number(number);
+  const taken = async n => (await getDoc(doc(db, coll, String(n)))).exists();
+  if (!num && !auto) throw new Error("Enter a valid number.");
+  if (!num || await taken(num)) {
+    if (!auto) throw new Error(`${p.type} No. ${num} already exists. Pick a different number.`);
+    const snap = await getDocs(collection(db, coll)); num = snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0) + 1;
+  }
+  const today = todayISO(), filed = tsDate(p.createdAt) ? isoOf(tsDate(p.createdAt)) : today, ref = (res ? "res-" : "bill-") + num;
+  const batch = writeBatch(db), dirs = p.md ? extractDirectives(p.md) : [];
+  const links = p.md ? [{ label: "Introduced", id: ref }] : [];
+  const by = auto ? "the Legislature" : ctx.acct.name;
+  batch.set(doc(db, coll, String(num)), {
+    number: num, title: p.title, status: "In committee", committee, recommendedCommittee: p.committee || "", sponsors: p.sponsorName || "",
+    introducedDate: filed, referredAt: today, description: p.description || p.purpose || "", driveUrl: "", docLinks: links,
+    ...(res ? {} : { amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))], repealsActs: [] }),
+    history: [`Introduced by ${p.sponsorName || "a legislator"} — ${longDate(filed)}`, `Referred to the ${committee}${auto ? " (the recommended committee; not referred within " + P.REF_DAYS + " days)" : ""} — ${longDate(today)}`],
+    proposalId: p.id, updatedAt: serverTimestamp(), updatedBy: by
+  });
+  if (p.md) batch.set(doc(db, "documents", ref), {
+    ref, type: "introduced", kind: res ? "resolution" : "bill", label: "Introduced", number: num, title: p.actTitle || "", action: p.action || "create", target: p.target || "",
+    purpose: p.purpose || p.description || "", sponsors: p.sponsorName || "", committee, date: filed, md: p.md, createdBy: by, updatedAt: serverTimestamp()
+  });
+  if (!res && dirs.length) await syncAmendments(batch, { number: num, status: "In committee", amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))] }, by);
+  batch.update(doc(db, "proposals", p.id), { status: "Introduced", number: num, committeeAssigned: committee, reviewedBy: by, reviewedAt: serverTimestamp() });
+  await batch.commit(); invalidate("bills", "resolutions");
+  return { num, coll };
+}
+/* Anything the Speaker has not referred within 10 days goes to the recommended committee. */
+async function autoRefer(ctx, list) {
+  let n = 0;
+  for (const p of list.filter(x => x.status === "Pending" && x.committee && ageDays(x) >= P.REF_DAYS)) {
+    try { await introduceProposal(ctx, p, { number: p.number || 0, committee: p.committee, auto: true }); n++; } catch (e) { console.error(e); }
+  }
+  return n;
+}
+async function autoReferDue(ctx) {
+  const snap = await getDocs(collection(db, "proposals"));
+  return autoRefer(ctx, snap.docs.map(d => ({ id: d.id, ...d.data() })));
+}
+
 async function review(ctx) {
   let byId = {};
+  async function fetchAll() {
+    const [ps, bs, rs] = await Promise.all([getDocs(collection(db, "proposals")), getDocs(collection(db, "bills")), getDocs(collection(db, "resolutions"))]);
+    const maxOf = snap => snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0);
+    const list = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (tsDate(b.createdAt) || 0) - (tsDate(a.createdAt) || 0));
+    return { list, maxB: maxOf(bs), maxR: maxOf(rs) };
+  }
   async function draw() {
     ctx.panel.innerHTML = '<div class="card"><h2>Review proposals</h2><div id="rev"><div class="skel" style="height:14px;width:50%"></div></div></div>';
     try {
-      const [ps, bs, rs] = await Promise.all([getDocs(collection(db, "proposals")), getDocs(collection(db, "bills")), getDocs(collection(db, "resolutions"))]);
-      const next = snap => snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0) + 1;
-      const nextNo = { Bill: next(bs), Resolution: next(rs) };
-      const list = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (tsDate(b.createdAt) || 0) - (tsDate(a.createdAt) || 0));
+      let all = await fetchAll();
+      if (await autoRefer(ctx, all.list)) all = await fetchAll();
+      const { list } = all; let nb = all.maxB, nr = all.maxR;
+      const numFor = p => p.number || (p.type === "Resolution" ? ++nr : ++nb);
       byId = Object.fromEntries(list.map(p => [p.id, p]));
       const pending = list.filter(p => p.status === "Pending"), done = list.filter(p => p.status !== "Pending");
       document.getElementById("rev").innerHTML =
-        `<p class="lead">Introducing a proposal creates the official bill or resolution record with the next number. You can change the number or committee first.</p>` +
-        (pending.length ? pending.map(p => `<div class="prop" data-id="${esc(p.id)}">
+        `<p class="lead">New bills wait here for the Speaker to refer them to a committee. If one is not referred within ${P.REF_DAYS} days, it goes to the committee the sponsor recommended.</p>` +
+        (pending.length ? pending.map(p => { const left = P.REF_DAYS - ageDays(p); return `<div class="prop" data-id="${esc(p.id)}">
             ${propCard(p, false).replace(/^<div class="prop">|<\/div>$/g, "")}
+            <div class="meta">${p.committee ? `Recommended: <b>${esc(p.committee)}</b>. ${left > 0 ? `Goes there automatically in ${left} day${left === 1 ? "" : "s"} if not referred.` : "Goes there automatically."}` : "No committee was recommended."}</div>
             <div class="row">
-              <div class="field"><label>Number</label><input type="number" class="r_num" value="${nextNo[p.type] || 1}" style="width:100px"></div>
-              <div class="field"><label>Refer to committee</label><select class="r_com"><option value="">None yet</option>${COMMITTEES.map(c => `<option ${c === p.committee ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-              <button class="btn btn-primary btn-sm" data-act="introduce" data-id="${esc(p.id)}">Introduce</button>
+              <div class="field"><label>Number</label><input type="number" class="r_num" value="${numFor(p)}" style="width:100px"></div>
+              <div class="field"><label>Refer to committee</label><select class="r_com">${COMMITTEES.map(c => `<option ${c === p.committee ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+              <button class="btn btn-primary btn-sm" data-act="introduce" data-id="${esc(p.id)}">Refer to committee</button>
               <div class="field"><label>Reason (if rejecting)</label><input class="r_note" placeholder="Optional" style="width:200px"></div>
               <button class="btn btn-danger btn-sm" data-act="reject" data-id="${esc(p.id)}">Reject</button>
-            </div></div>`).join("") : '<div class="empty-state" style="padding:1rem 0">No pending proposals.</div>') +
+            </div></div>`; }).join("") : '<div class="empty-state" style="padding:1rem 0">Nothing is waiting for referral.</div>') +
         (done.length ? `<div class="section-head">Decided</div>${done.slice(0, 20).map(p => propCard(p, false)).join("")}` : "");
     } catch (e) { console.error(e); document.getElementById("rev").innerHTML = '<div class="msg err">Couldn\'t load proposals.</div>'; }
   }
 
   ctx.on({
     async introduce(btn) {
-      const card = btn.closest(".prop"), p = byId[btn.dataset.id], coll = p.type === "Resolution" ? "resolutions" : "bills";
+      const card = btn.closest(".prop"), p = byId[btn.dataset.id];
       const num = Number(card.querySelector(".r_num").value), com = card.querySelector(".r_com").value;
       if (!num || num < 1) return ctx.flash("Enter a valid number.", "err");
       btn.disabled = true;
-      try {
-        if ((await getDoc(doc(db, coll, String(num)))).exists()) { btn.disabled = false; return ctx.flash(`${p.type} No. ${num} already exists. Pick a different number.`, "err"); }
-        const today = todayISO(), res = p.type === "Resolution", ref = (res ? "res-" : "bill-") + num;
-        const batch = writeBatch(db), dirs = p.md ? extractDirectives(p.md) : [];
-        const links = p.md ? [{ label: "Introduced", id: ref }] : [];
-        batch.set(doc(db, coll, String(num)), {
-          number: num, title: p.title, status: com ? "In committee" : "Introduced", committee: com, sponsors: p.sponsorName || "",
-          introducedDate: today, description: p.description || p.purpose || "", driveUrl: p.driveUrl || "", docLinks: links,
-          ...(res ? {} : { amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))], repealsActs: [] }),
-          history: [`Introduced by ${p.sponsorName || "a legislator"} — ${longDate(today)}`, ...(com ? [`Referred to the ${com} — ${longDate(today)}`] : [])],
-          proposalId: p.id, updatedAt: serverTimestamp(), updatedBy: ctx.acct.name
-        });
-        if (p.md) batch.set(doc(db, "documents", ref), {
-          ref, type: "introduced", kind: res ? "resolution" : "bill", label: "Introduced", number: num, title: p.actTitle || "", action: p.action || "create", target: p.target || "",
-          purpose: p.purpose || p.description || "", sponsors: p.sponsorName || "", committee: com, date: today, md: p.md, createdBy: ctx.acct.name, updatedAt: serverTimestamp()
-        });
-        if (!res && dirs.length) await syncAmendments(batch, { number: num, status: com ? "In committee" : "Introduced", amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))] }, ctx.acct.name);
-        batch.update(doc(db, "proposals", p.id), { status: "Introduced", number: num, reviewedBy: ctx.acct.name, reviewedAt: serverTimestamp() });
-        await batch.commit();
-        await draw(); ctx.flash(`${p.type} No. ${num} introduced.`);
-      } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't introduce: " + e.message, "err"); }
+      try { const r = await introduceProposal(ctx, p, { number: num, committee: com }); await draw(); ctx.flash(`${p.type} No. ${r.num} introduced and referred to the ${com}.`); }
+      catch (e) { console.error(e); btn.disabled = false; ctx.flash(e.code === "permission-denied" ? "You don't have permission." : e.message, "err"); }
     },
     async reject(btn) {
       const note = btn.closest(".prop").querySelector(".r_note").value.trim();
@@ -456,7 +496,7 @@ async function mountWorkflow(ctx, kind) {
   const res = kind === "resolution", coll = res ? "resolutions" : "bills", word = res ? "Resolution" : "Bill", plural = res ? "resolutions" : "bills";
   const STATUSES = res ? RES_STATUSES : BILL_STATUSES, FINAL = res ? "Adopted" : "Awaiting governor";
   const who = ctx.acct.name;
-  let rows = [], cur = null, form = null, pa = null;
+  let rows = [], cur = null, form = null, pa = null, env = { rosters: [], events: [], people: [] };
 
   const byNum = n => rows.find(r => String(r.number) === String(n));
   const title = r => `${word} No. ${r.number}`;
@@ -512,6 +552,7 @@ async function mountWorkflow(ctx, kind) {
   async function open(id, keepTab) {
     rows = (await load(coll, true)).slice(); cur = rows.find(r => r._id === id); pa = null;
     if (!cur) return list();
+    env = await P.loadEnv();
     if (!keepTab) tab = "timeline";
     hash(id);
     const r = cur, hist = asList(r.history);
@@ -532,7 +573,7 @@ async function mountWorkflow(ctx, kind) {
           <button data-act="tab" data-t="docs" class="${tab === "docs" ? "on" : ""}">Documents${res ? "" : " &amp; amendments"}</button></div>
         <div class="pane" data-p="timeline" ${tab === "timeline" ? "" : "hidden"}>
           <div class="tl-edit">${hist.length ? hist.map((h, i) => `<div class="tl-row"><span class="dot"></span><span class="tl-t">${esc(h)}</span><button class="rep-x" data-act="delHist" data-i="${i}" title="Remove">&times;</button></div>`).join("") : '<div class="empty-state" style="padding:.5rem 0">No history yet.</div>'}</div>
-          <div class="inline-add"><input id="note" placeholder="Add a note (e.g. Amendment offered by Rep. Nowak)"><button class="btn btn-outline btn-sm" data-act="addNote">Add note</button></div></div>
+          <div class="inline-add"><input id="note" placeholder="Add a note (e.g. Amendment offered by Rep. Nowak)"><button class="btn btn-outline btn-sm" data-act="addNote">Add note</button></div>${P.votesHtml(r)}</div>
         <div class="pane" data-p="details" ${tab === "details" ? "" : "hidden"}><div id="detail" class="grid2">${form.html}</div></div>
         <div class="pane" data-p="docs" ${tab === "docs" ? "" : "hidden"}>${previews(r)}<div id="docs" class="grid2">${form2.html}</div></div>
         <div class="form-actions" id="saveBar" ${tab === "timeline" ? "hidden" : ""}><button class="btn btn-primary" data-act="saveDetail">Save changes</button>
@@ -552,6 +593,9 @@ async function mountWorkflow(ctx, kind) {
 
   /* The "what happens next" bar: only the buttons that make sense for the current status. */
   function stepsHtml(r) {
+    return P.panelHtml(r, env, { acct: ctx.acct, admin: ctx.isAdmin, coll }) || legacySteps(r);
+  }
+  function legacySteps(r) {
     const s = r.status, committee = r.committee;
     const cm = `<select id="refer" class="bar-sel">${COMMITTEES.map(c => `<option ${c === committee ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
     const tableLink = !["Tabled", "Defeated", "Vetoed", "Enacted", "Adopted", "Repealed"].includes(s) ? `<span class="grow"></span><button class="linkbtn" data-act="table">Table it</button>` : "";
@@ -611,6 +655,14 @@ async function mountWorkflow(ctx, kind) {
     untable: guard(() => transition(cur.committee ? "In committee" : "Introduced", "Taken from the table")),
 
     startEnact: () => enactForm(),
+    proc: async b => {
+      b.disabled = true;
+      try {
+        const msg = await P.run(b.dataset.k, cur, env, { coll, who, btn: b });
+        if (msg === null) { b.disabled = false; return; }
+        await open(cur._id, true); ctx.flash(msg);
+      } catch (e) { console.error(e); b.disabled = false; ctx.flash(e.code === "permission-denied" ? "You don't have permission to do that." : e.message, "err"); }
+    },
     saveNew: guard(async b => {
       const { data, errs } = form.collect(document.getElementById("detail"));
       if (errs.length) { b.disabled = false; return ctx.flash(errs[0], "err"); }
@@ -650,7 +702,8 @@ async function mountWorkflow(ctx, kind) {
       if (errs.length) { b.disabled = false; return ctx.flash(errs[0], "err"); }
       const acts = await load("publicActs", true);
       if (acts.some(a => Number(a.number) === Number(data.number))) { b.disabled = false; return ctx.flash(`Public Act ${data.number} already exists.`, "err"); }
-      const history = [...asList(cur.history), dated(`Signed by the Governor — Public Act ${data.number} of ${data.year}`)];
+      const sd = longDate(data.signedDate || todayISO());
+      const history = [...asList(cur.history), `Signed into law by Governor — ${sd}`, `Filed with Secretary of State — ${sd}`, `Assigned ${data.year} PA ${data.number}${cur.immediateEffect ? " with immediate effect" : ""} — ${sd}`];
       const batch = writeBatch(db), n = Number(data.number), eff = data.effectiveDate || data.signedDate || todayISO(), ref = `bill-${cur.number}`;
       let warn = "", docLinks = (cur.docLinks || []).slice(), amendsActs = asList(cur.amendsActs).map(Number);
       const srcId = document.getElementById("enactSrc")?.value;
@@ -688,15 +741,19 @@ async function mountWorkflow(ctx, kind) {
   async function enactForm() {
     const fields = COLLECTIONS.publicActs.fields.filter(f => ["number", "year", "title", "signedDate", "effectiveDate", "amends", "description"].includes(f.key));
     const env = await prepare(fields, await load("publicActs", true));
-    pa = buildForm(fields, null, env, { seed: { title: cur.title || "", description: cur.description || "" } });
-    const srcOpts = (cur.docLinks || []).filter(l => /^(bill|res)-\d+(-s\d+)?$/.test(l.id));
-    document.getElementById("steps").innerHTML = `<div class="enact"><h3>Enact as a Public Act</h3>
-      <p class="lead">Number, year and dates are already set. This also creates the enrolled act and the current public act text${(cur.docLinks || []).length ? ", and applies any amendments the bill makes to other acts" : ""}.</p>
-      ${srcOpts.length ? `<div class="field"><label for="enactSrc">Text that passed</label><select id="enactSrc">${srcOpts.map((o, i) => `<option value="${esc(o.id)}" ${i === srcOpts.length - 1 ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : '<div class="msg info">This bill has no digital text, so only the public act record is created.</div>'}
+    pa = buildForm(fields, null, env, { seed: { title: cur.title || "", description: cur.description || "", effectiveDate: cur.immediateEffect ? todayISO() : addDays(todayISO(), 14) } });
+    const srcOpts = (cur.docLinks || []).filter(l => /^(bill|res)-\d+(-[sa]\d+)?$/.test(l.id));
+    const mayCertify = P.SPEAKER_ROLES.includes(ctx.acct.role);
+    document.getElementById("steps").innerHTML = `<div class="enact"><h3>Certify the signed bill</h3>
+      <p class="lead">The Speaker certifies the bill once the Governor signs it. The Public Act number continues from the last one used, and the year is the current year. ${cur.immediateEffect ? "It takes immediate effect." : "It takes effect 14 days after enactment unless you change the date."} This also creates the enrolled act and the current public act text${(cur.docLinks || []).length ? ", and applies any amendments the bill makes to other acts" : ""}.</p>
+      ${srcOpts.length ? `<div class="field"><label for="enactSrc">Text that passed</label><select id="enactSrc">${srcOpts.map((o, i) => `<option value="${esc(o.id)}" ${(cur.passedVersion ? o.id === cur.passedVersion : i === srcOpts.length - 1) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : '<div class="msg info">This bill has no digital text, so only the public act record is created.</div>'}
       <div id="enact" class="grid2">${pa.html}</div>
-      <div class="form-actions"><button class="btn btn-primary" data-act="confirmEnact">Create Public Act &amp; mark enacted</button><button class="btn btn-outline" data-act="cancelEnact">Cancel</button></div></div>`;
+      ${mayCertify ? "" : '<div class="msg info">Only the Speaker (or the Deputy Speaker or Speaker Pro Tempore) can certify a signed bill.</div>'}
+      <div class="form-actions">${mayCertify ? '<button class="btn btn-primary" data-act="confirmEnact">Certify, file with the Secretary of State &amp; assign the Public Act</button>' : ""}<button class="btn btn-outline" data-act="cancelEnact">Cancel</button></div></div>`;
     pa.init(document.getElementById("enact"));
   }
+  if (ctx.isAdmin) { try { await autoReferDue(ctx); await P.reslot(who); } catch (e) { console.error(e); } }
+  env = await P.loadEnv();
   const h0 = decodeURIComponent(location.hash.slice(1));
   await list();
   if (h0 && rows.some(r => r._id === h0)) await open(h0);
@@ -869,6 +926,7 @@ async function mountMcl(ctx) {
    ================================================================ */
 const RENDER = {
   overview, proposals, review,
+  committees: mountCommittees, sessions: mountSessions, codify: mountCodify,
   bills: ctx => mountWorkflow(ctx, "bill"), resolutions: ctx => mountWorkflow(ctx, "resolution"), mcl: mountMcl, drafter: mountDrafter,
   publicActs: mountRecords, macRules: mountRecords, executiveOrders: mountRecords, execReorgOrders: mountRecords, journals: mountRecords, calendar: mountRecords
 };

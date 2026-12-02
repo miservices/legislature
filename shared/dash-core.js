@@ -330,10 +330,14 @@ export const PAGES = {
   overview:  { slug: "",            label: "Overview",        title: "Dashboard", group: "Dashboard", sub: "Your account and committee assignments." },
   proposals: { slug: "proposals/",  label: "My proposals",    group: "Dashboard", sub: "Bills and resolutions you've submitted." },
   drafter:   { slug: "drafter/",    label: "Bill drafter",    group: "Dashboard", sub: "Write bills and resolutions here, save as you go, and submit them for introduction." },
-  review:    { slug: "review/",     label: "Review proposals", group: "Dashboard", admin: true, sub: "Introduce or reject proposals from legislators." },
+  review:    { slug: "review/",     label: "Review proposals", group: "Dashboard", admin: true, sub: "Refer new bills to committees. Anything not referred within 10 days goes to the committee the sponsor recommended." },
+
+  committees: { slug: "committees/", label: "Committees", group: "Legislative process", sub: "Rosters, hearings and the bills in each committee." },
+  sessions:   { slug: "sessions/",   label: "Sessions",   group: "Legislative process", sub: "Regular, special and emergency floor sessions and their agendas." },
 
   bills:        { slug: "bills/",        label: "Bills",          group: "Official record", admin: true, coll: "bills", sub: "Move bills through the process; the timeline and links update themselves." },
   resolutions:  { slug: "resolutions/",  label: "Resolutions",    group: "Official record", admin: true, coll: "resolutions", sub: "Move resolutions through the process; the timeline updates itself." },
+  codify:       { slug: "codify/",       label: "MCL placement", group: "Official record", admin: true, sub: "Place the sections of passed bills in the Michigan Compiled Laws." },
   publicActs:   { slug: "public-acts/",  label: "Public Acts",    group: "Official record", admin: true, coll: "publicActs", sub: "Create and edit public acts." },
   mcl:          { slug: "mcl/",          label: "Michigan Compiled Laws", group: "Official record", admin: true, sub: "Chapters and sections of the Michigan Compiled Laws." },
   macRules:     { slug: "mac/",          label: "Administrative Code", group: "Official record", admin: true, coll: "macRules", sub: "Rules in the Michigan Administrative Code." },
