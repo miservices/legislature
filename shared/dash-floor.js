@@ -107,7 +107,7 @@ export function handlers(api) {
   const { me, flash } = api;
   const people = () => api.env().people, E = () => api.cur(), R = () => getRun(E());
   const save = async (run, msg) => {
-    const batch = writeBatch(db); batch.update(doc(db, "calendarEvents", E()._id), { run, ...stamp(me) });
+    const batch = writeBatch(db); batch.update(doc(db, "calendarEvents", E()._id), { run: JSON.parse(JSON.stringify(run)), ...stamp(me) });
     await batch.commit(); invalidate("calendarEvents"); await api.refresh(msg);
   };
   const wrap = fn => async b => { b.disabled = true; try { await fn(b); } catch (err) { console.error(err); flash(err.code === "permission-denied" ? "You don't have permission to do that." : err.message, "err"); } finally { if (b.isConnected) b.disabled = false; } };
@@ -154,7 +154,7 @@ export function handlers(api) {
     if (left.length) { for (const x of left) batch.update(doc(db, x._coll, x._id), { floorDate: next ? next.date : "", floorSession: next ? next._id : "", history: [...asList(x.history), dated(next ? `Rescheduled for reading on ${longDate(next.date)}` : "Floor vote carried over; to be scheduled at the next regular session")], ...stamp(me) });
       add(run, "Unfinished business", `${left.length} item${left.length === 1 ? "" : "s"} carried over${next ? " to " + longDate(next.date) : " to the next regular session"}`); }
     add(run, "Adjournment", `Adjourned at ${run.adjournedAt}${next ? `. Next regular session: ${longDate(next.date)}` : ""}`);
-    batch.update(doc(db, "calendarEvents", e._id), { run, ...stamp(me) }); await batch.commit(); invalidate("calendarEvents", "bills", "resolutions"); await api.refresh("The session adjourned.");
+    batch.update(doc(db, "calendarEvents", e._id), { run: JSON.parse(JSON.stringify(run)), ...stamp(me) }); await batch.commit(); invalidate("calendarEvents", "bills", "resolutions"); await api.refresh("The session adjourned.");
   }
 
   return {

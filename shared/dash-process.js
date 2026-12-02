@@ -14,7 +14,7 @@ export const SPEAKER_ROLES = ["Speaker", "Deputy Speaker", "Speaker Pro Tempore"
 
 export async function loadEnv() {
   const [rosters, events, people] = await Promise.all([safe(() => load("committees", true)), safe(() => load("calendarEvents", true)), safe(() => legislatorOptions())]);
-  return { rosters: rosters || [], events: events || [], people: (people || []).map(p => p.value) };
+  return { rosters: rosters || [], events: events || [], people: [...new Set((people || []).map(p => p.value).filter(n => typeof n === "string" && n.trim()))] };
 }
 export const rosterOf = (env, name) => env.rosters.find(c => c.name === name) || { name, members: [] };
 export const positionOf = (env, name, me) => ((rosterOf(env, name).members || []).find(m => m.name === me) || {}).position || "";
