@@ -217,3 +217,6 @@ body.dash-page .chips.seg .chip:last-child{border-radius:0 3px 3px 0}
 body.dash-page .chips.seg .chip:hover{background:#f4f6fa}
 body.dash-page .chips.seg .chip.on{background:#14274e;color:#fff;border-color:#14274e}
 body.dash-page .chips.seg .chip i{font-style:normal;opacity:.7;margin-left:.3rem}
+
+body.dash-page .bar>input#recQ,body.dash-page .bar>input#q{padding:.4rem .6rem;border:1px solid #d1d5db;border-radius:6px;background:#fff;font:inherit;font-size:13.5px;min-width:220px}
+body.dash-page .bar>input#recQ:focus,body.dash-page .bar>input#q:focus{outline:2px solid #14274e33;border-color:#14274e}
