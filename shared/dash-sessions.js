@@ -28,7 +28,7 @@ export async function mountSessions(ctx) {
     if (view !== 0) shown.reverse();
     ctx.panel.innerHTML = `<div class="card"><div class="bar"><h2>Floor sessions</h2><span class="grow"></span>${admin ? '<button class="btn btn-gold btn-sm" data-act="newSession">+ Schedule a session</button>' : ""}</div>
       <p class="lead">Bills reported from committee are placed on the next regular session automatically. Special and emergency sessions are scheduled here, and you choose what goes on their agenda.</p>
-      <div class="chips">${["Upcoming", "Past", "All"].map((l, i) => `<button class="chip ${view === i ? "on" : ""}" data-act="view" data-i="${i}">${l}</button>`).join("")}</div>
+      <div class="chips seg">${["Upcoming", "Past", "All"].map((l, i) => `<button class="chip ${view === i ? "on" : ""}" data-act="view" data-i="${i}">${l}</button>`).join("")}</div>
       ${shown.length ? `<table class="tbl click"><thead><tr><th>Date</th><th>Time</th><th>Type</th><th>Location</th><th>On the agenda</th></tr></thead><tbody>${shown.map(e => `<tr data-act="open" data-id="${esc(e._id)}"><td>${esc(longDate(e.date))}</td><td>${esc([e.time, e.endTime].filter(Boolean).join(" – "))}</td><td>${P.isOpen(e) ? badge(e) : '<span class="badge b-gray">Cancelled</span>'}</td><td class="dim">${esc(e.location || "")}</td><td>${agenda(e).length} item${agenda(e).length === 1 ? "" : "s"}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No sessions to show.</div>'}</div>`;
   }
 

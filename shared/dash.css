@@ -205,3 +205,15 @@ body.dash-page .cm-card:hover{border-top-color:#b8924a;box-shadow:0 2px 10px rgb
 body.dash-page .cm-card h3{margin:0 0 .3rem;font-family:Georgia,serif;font-size:1.02rem;color:#14274e}
 body.dash-page .votelog{margin-top:1rem;font-size:.88rem}
 body.dash-page .cod-row{margin-bottom:.8rem}
+
+body.dash-page .cm-card{display:block;text-decoration:none;color:inherit}
+body.dash-page .cm-card>b{display:block;margin-bottom:.45rem;font-size:1.02rem}
+body.dash-page .cm-card>span{display:block;font-size:.88rem;color:#475569;line-height:1.55}
+body.dash-page .cm-card>em{display:inline-block;margin-top:.5rem}
+body.dash-page .chips.seg{gap:0;margin-bottom:1rem}
+body.dash-page .chips.seg .chip{font:inherit;font-size:.86rem;padding:.4rem .95rem;background:#fff;color:#14274e;border:1px solid #c9d1dc;margin-left:-1px;border-radius:0;cursor:pointer}
+body.dash-page .chips.seg .chip:first-child{border-radius:3px 0 0 3px;margin-left:0}
+body.dash-page .chips.seg .chip:last-child{border-radius:0 3px 3px 0}
+body.dash-page .chips.seg .chip:hover{background:#f4f6fa}
+body.dash-page .chips.seg .chip.on{background:#14274e;color:#fff;border-color:#14274e}
+body.dash-page .chips.seg .chip i{font-style:normal;opacity:.7;margin-left:.3rem}

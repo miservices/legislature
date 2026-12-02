@@ -39,7 +39,7 @@ export async function mountCodify(ctx) {
     cur = null; history.replaceState(null, "", location.pathname);
     const all = passed(), shown = all.filter(b => filter === 1 || !b.codified);
     ctx.panel.innerHTML = `<div class="card"><h2>MCL placement</h2><p class="lead">When a bill passes, its sections show up here so they can be placed in the Michigan Compiled Laws. Choose the chapter and the section number fills in; you can change it.</p>
-      <div class="chips">${["Not yet placed", "All passed bills"].map((l, i) => `<button class="chip ${filter === i ? "on" : ""}" data-act="filter" data-i="${i}">${l}</button>`).join("")}</div>
+      <div class="chips seg">${["Not yet placed", "All passed bills"].map((l, i) => `<button class="chip ${filter === i ? "on" : ""}" data-act="filter" data-i="${i}">${l}</button>`).join("")}</div>
       ${shown.length ? `<table class="tbl click"><thead><tr><th style="width:70px">No.</th><th>Title</th><th>Status</th><th>MCL</th></tr></thead><tbody>${shown.map(b => `<tr data-act="open" data-id="${esc(b._id)}"><td><b>${esc(b.number)}</b></td><td>${esc(b.title)}</td><td>${b.status === "Enacted" ? `<span class="badge b-green">Enacted · PA ${esc(b.paNumber || "")}</span>` : '<span class="badge b-amber">Awaiting governor</span>'}</td><td>${b.codified ? '<span class="badge b-green">Placed</span>' : '<span class="badge b-gray">Not yet</span>'}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No passed bills are waiting for placement.</div>'}</div>`;
   }
 
