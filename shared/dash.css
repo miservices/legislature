@@ -231,3 +231,12 @@ body.dash-page .plog{border-left:2px solid #dde3ec;margin-left:.4rem}
 body.dash-page .pl{display:flex;gap:.8rem;padding:.4rem 0 .4rem .8rem;font-size:.92rem;line-height:1.45}
 body.dash-page .pt{flex:0 0 5.2rem;color:#5b6677;font-variant-numeric:tabular-nums}
 body.dash-page .ps{display:inline-block;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#7a5a1a;font-weight:700;margin-right:.35rem}
+
+/* Filter chips (Bills, Resolutions, every list) */
+body.dash-page .chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}
+body.dash-page .chips:not(.seg) .chip{font:inherit;font-size:.86rem;line-height:1.2;padding:.4rem .8rem;background:#fff;color:#14274e;border:1px solid #c9d1dc;border-radius:999px;cursor:pointer;transition:background .12s,border-color .12s}
+body.dash-page .chips:not(.seg) .chip:hover{background:#f4f6fa;border-color:#14274e}
+body.dash-page .chips:not(.seg) .chip.on{background:#14274e;color:#fff;border-color:#14274e}
+body.dash-page .chips:not(.seg) .chip i{font-style:normal;font-size:.76rem;margin-left:.35rem;padding:.05rem .4rem;border-radius:999px;background:#eef1f6;color:#475569}
+body.dash-page .chips:not(.seg) .chip.on i{background:rgba(255,255,255,.2);color:#fff}
+body.dash-page .chip:focus-visible{outline:2px solid #b8924a;outline-offset:2px}
