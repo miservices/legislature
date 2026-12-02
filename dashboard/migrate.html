@@ -1,24 +1,40 @@
-// WIPE ALL LEGISLATIVE DATA (keeps accounts). This cannot be undone.
-// How to run: sign in as the Speaker / Deputy / Pro Tem / Clerk, open the dashboard Overview page
-// (…/legislature/dashboard/), press F12, open the Console, paste this whole file, press Enter.
-(async () => {
-  const fb = await import(new URL("../shared/fb.js", location.href).href);
-  const { db, collection, getDocs, writeBatch } = fb;
-  const COLLECTIONS = [
-    "bills", "resolutions", "publicActs", "proposals", "drafts", "documents",
-    "mclChapters", "mclSections", "macRules", "executiveOrders", "execReorgOrders",
-    "journals", "calendarEvents"
-  ];
-  if (!confirm("Delete ALL bills, resolutions, public acts, proposals, drafts, documents, MCL, MAC, orders, journals and calendar events?\n\nAccounts are kept. This cannot be undone.")) return console.log("Cancelled.");
-  for (const name of COLLECTIONS) {
-    const snap = await getDocs(collection(db, name));
-    let n = 0;
-    for (let i = 0; i < snap.docs.length; i += 400) {
-      const batch = writeBatch(db);
-      snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
-      await batch.commit(); n += Math.min(400, snap.docs.length - i);
-    }
-    console.log(`${name}: deleted ${n}`);
-  }
-  console.log("Done. Accounts were not touched. Refresh the page.");
-})();
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Wipe legislative data</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:0 1rem;color:#14274e}
+button{background:#a32d2d;color:#fff;border:0;padding:.7rem 1.2rem;border-radius:4px;font-size:1rem;cursor:pointer}
+button:disabled{opacity:.5}
+pre{background:#f4f6fa;border:1px solid #dde3ec;padding:1rem;min-height:5rem;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Wipe legislative data</h1>
+<p>Deletes all bills, resolutions, public acts, proposals, drafts, documents, MCL, MAC, orders, journals and calendar events. <b>Accounts are kept.</b> This cannot be undone.</p>
+<p>You must be signed in as the Speaker, Deputy Speaker, Speaker Pro Tempore or Clerk. Sign in on the dashboard first, then open this page.</p>
+<button id="go">Delete all legislative data</button>
+<pre id="out"></pre>
+<script type="module">
+  import { db, collection, getDocs, writeBatch } from "../shared/fb.js";
+  const out = document.getElementById("out"), log = m => out.textContent += m + "\n";
+  const COLLECTIONS = ["bills","resolutions","publicActs","proposals","drafts","documents","mclChapters","mclSections","macRules","executiveOrders","execReorgOrders","journals","calendarEvents"];
+  document.getElementById("go").onclick = async e => {
+    if (!confirm("Delete ALL legislative data? Accounts are kept. This cannot be undone.")) return log("Cancelled.");
+    e.target.disabled = true;
+    try {
+      for (const name of COLLECTIONS) {
+        const snap = await getDocs(collection(db, name)); let n = 0;
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const b = writeBatch(db); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); n += Math.min(400, snap.docs.length - i);
+        }
+        log(`${name}: deleted ${n}`);
+      }
+      log("Done. Accounts were not touched.");
+    } catch (err) { log("Error: " + err.message + (err.code === "permission-denied" ? " (sign in as an admin account first)" : "")); e.target.disabled = false; }
+  };
+</script>
+</body>
+</html>
