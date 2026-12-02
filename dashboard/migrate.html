@@ -18,22 +18,26 @@ pre{background:#f4f6fa;border:1px solid #dde3ec;padding:1rem;min-height:5rem;whi
 <button id="go">Delete all legislative data</button>
 <pre id="out"></pre>
 <script type="module">
-  import { db, collection, getDocs, writeBatch } from "../shared/fb.js";
+  import { db, collection, getDocs, writeBatch, deleteDoc } from "../shared/fb.js";
   const out = document.getElementById("out"), log = m => out.textContent += m + "\n";
   const COLLECTIONS = ["bills","resolutions","publicActs","proposals","drafts","documents","mclChapters","mclSections","macRules","executiveOrders","execReorgOrders","journals","calendarEvents"];
   document.getElementById("go").onclick = async e => {
     if (!confirm("Delete ALL legislative data? Accounts are kept. This cannot be undone.")) return log("Cancelled.");
     e.target.disabled = true;
-    try {
-      for (const name of COLLECTIONS) {
-        const snap = await getDocs(collection(db, name)); let n = 0;
-        for (let i = 0; i < snap.docs.length; i += 400) {
-          const b = writeBatch(db); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); n += Math.min(400, snap.docs.length - i);
-        }
-        log(`${name}: deleted ${n}`);
+    const failed = [];
+    for (const name of COLLECTIONS) {
+      let snap, n = 0, bad = 0;
+      try { snap = await getDocs(collection(db, name)); } catch (err) { log(`${name}: can't read (${err.code || err.message})`); failed.push(name); continue; }
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const part = snap.docs.slice(i, i + 400);
+        try { const b = writeBatch(db); part.forEach(d => b.delete(d.ref)); await b.commit(); n += part.length; }
+        catch { for (const d of part) { try { await deleteDoc(d.ref); n++; } catch { bad++; } } }
       }
-      log("Done. Accounts were not touched.");
-    } catch (err) { log("Error: " + err.message + (err.code === "permission-denied" ? " (sign in as an admin account first)" : "")); e.target.disabled = false; }
+      log(`${name}: deleted ${n}${bad ? `, ${bad} blocked by Firestore rules` : ""}`);
+      if (bad) failed.push(name);
+    }
+    log(failed.length ? `\nFinished, but these were blocked by your Firestore rules: ${failed.join(", ")}. Send the rules file and they can be allowed for the Speaker.` : "\nDone. Accounts were not touched.");
+    e.target.disabled = false;
   };
 </script>
 </body>

@@ -28,8 +28,12 @@ export function nextRegular(env, from = todayISO()) {
 export const hearingsFor = (env, r) => env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && isOpen(e) && asList(e.bills).map(Number).includes(Number(r.number)))
   .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 
+/* Names that start out marked Absent in the next roll call (set by the session page from its attendance). */
+let preset = [];
+export const setPreset = a => { preset = a || []; };
+
 /* ---------------------------------------------------------------- modals */
-function modal(html) {
+export function modal(html) {
   const bg = document.createElement("div"); bg.className = "modal-bg"; bg.innerHTML = `<div class="modal">${html}</div>`;
   document.body.appendChild(bg); return bg;
 }
@@ -80,6 +84,7 @@ export function voteModal({ title, sub = "", voters = [], rule = majority, ruleT
       if (v.unmarked) { voters.forEach((n, i) => { if (!bg.querySelector(`input[name=v${i}]:checked`)) v.absent.push(n); }); }
       v.mover = mover ? q("#vMover").value : ""; done(v);
     };
+    voters.forEach((n, i) => { if (preset.includes(n)) { const r = bg.querySelector(`input[name=v${i}][value=absent]`); if (r) r.checked = true; } });
     upd();
   });
 }

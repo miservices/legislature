@@ -5,19 +5,24 @@ import { esc, asList, natCompare } from "./util.js?v=2";
 import { load, invalidate, stamp, longDate, todayISO, addDays, chipPicker, BASE } from "./dash-core.js?v=3";
 import { dated } from "./dash-core.js?v=3";
 import * as P from "./dash-process.js?v=1";
+import * as F from "./dash-floor.js?v=1";
+import { legislatorOptions } from "./dash-core.js?v=3";
 
 const KINDS = ["Regular", "Special", "Emergency"];
 export async function mountSessions(ctx) {
   const me = ctx.acct.name, admin = ctx.isAdmin;
-  let events = [], items = [], cur = null, view = 0, pick = null;
+  let openSet = new Set(), roles = [], events = [], items = [], env = { rosters: [], events: [], people: [] }, cur = null, view = 0, pick = null;
   const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + encodeURIComponent(id) : ""));
   const kind = e => e.sessionType || "Regular";
   const reload = async () => {
     events = (await load("calendarEvents", true)).filter(e => e.type === "Floor session").sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
     const [b, r] = await Promise.all([load("bills", true), load("resolutions", true)]);
-    items = [...b.map(x => ({ ...x, _coll: "bills", _word: "Bill" })), ...r.map(x => ({ ...x, _coll: "resolutions", _word: "Resolution" }))].filter(x => x.status === "Floor vote");
+    items = [...b.map(x => ({ ...x, _coll: "bills", _word: "Bill" })), ...r.map(x => ({ ...x, _coll: "resolutions", _word: "Resolution" }))].map(x => x);
+    env = await P.loadEnv();
   };
-  const agenda = e => items.filter(x => x.floorSession === e._id).sort((a, b) => a.number - b.number);
+  const ord = x => (x.agendaOrder == null ? 1e6 : x.agendaOrder);
+  const agenda = e => items.filter(x => x.floorSession === e._id).sort((a, b) => ord(a) - ord(b) || a.number - b.number);
+  const outcome = x => x.status === "Floor vote" ? '<span class="badge b-amber">Awaiting vote</span>' : x.status === "Defeated" ? '<span class="badge b-red">Failed</span>' : x.status === "Awaiting governor" ? '<span class="badge b-green">Passed</span>' : x.status === "Adopted" ? '<span class="badge b-green">Adopted</span>' : x.status === "Enacted" ? '<span class="badge b-green">Enacted</span>' : `<span class="badge b-gray">${esc(x.status)}</span>`;
   const badge = e => `<span class="badge ${kind(e) === "Emergency" ? "b-red" : kind(e) === "Special" ? "b-amber" : "b-navy"}">${esc(kind(e))}</span>`;
   const memo = k => { try { return localStorage.getItem("dash." + k) || ""; } catch { return ""; } };
 
@@ -29,22 +34,33 @@ export async function mountSessions(ctx) {
     ctx.panel.innerHTML = `<div class="card"><div class="bar"><h2>Floor sessions</h2><span class="grow"></span>${admin ? '<button class="btn btn-gold btn-sm" data-act="newSession">+ Schedule a session</button>' : ""}</div>
       <p class="lead">Bills reported from committee are placed on the next regular session automatically. Special and emergency sessions are scheduled here, and you choose what goes on their agenda.</p>
       <div class="chips seg">${["Upcoming", "Past", "All"].map((l, i) => `<button class="chip ${view === i ? "on" : ""}" data-act="view" data-i="${i}">${l}</button>`).join("")}</div>
-      ${shown.length ? `<table class="tbl click"><thead><tr><th>Date</th><th>Time</th><th>Type</th><th>Location</th><th>On the agenda</th></tr></thead><tbody>${shown.map(e => `<tr data-act="open" data-id="${esc(e._id)}"><td>${esc(longDate(e.date))}</td><td>${esc([e.time, e.endTime].filter(Boolean).join(" – "))}</td><td>${P.isOpen(e) ? badge(e) : '<span class="badge b-gray">Cancelled</span>'}</td><td class="dim">${esc(e.location || "")}</td><td>${agenda(e).length} item${agenda(e).length === 1 ? "" : "s"}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No sessions to show.</div>'}</div>`;
+      ${shown.length ? `<table class="tbl click"><thead><tr><th>Date</th><th>Time</th><th>Type</th><th>Location</th><th>On the agenda</th></tr></thead><tbody>${shown.map(e => `<tr data-act="open" data-id="${esc(e._id)}"><td>${esc(longDate(e.date))}</td><td>${esc([e.time, e.endTime].filter(Boolean).join(" – "))}</td><td>${P.isOpen(e) ? badge(e) + " " + F.runBadge(e) : '<span class="badge b-gray">Cancelled</span>'}</td><td class="dim">${esc(e.location || "")}</td><td>${agenda(e).length} item${agenda(e).length === 1 ? "" : "s"}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No sessions to show.</div>'}</div>`;
   }
 
   /* ---------------------------------------------------------------- detail */
   function detail(e) {
     cur = e; hash(e._id);
-    const ag = agenda(e), open = P.isOpen(e);
-    const free = items.filter(x => x.floorSession !== e._id);
+    const open = P.isOpen(e), free = items.filter(x => x.status === "Floor vote" && x.floorSession !== e._id);
+    const outc = outcome;
+    const card = (x, sec, live) => `<div class="prop ag" data-coll="${x._coll}" data-id="${esc(x._id)}" data-sec="${esc(sec)}">
+        <div class="prop-top"><b>${esc(x._word)} No. ${esc(x.number)}</b> ${outc(x)} <span class="grow"></span><a class="dlink" href="${BASE}${x._coll}/#${esc(x._id)}">Open &rarr;</a></div>
+        <div>${esc(x.title)}</div><div class="meta">${esc(x.sponsors || "")}</div>${live ? P.panelHtml(x, env, { acct: ctx.acct, admin, coll: x._coll }) : ""}${P.votesHtml(x)}</div>`;
+    const agendaHtml = live => {
+      const ag = agenda(e);
+      return `${ag.length ? ag.map((x, n) => `<div class="prop ag" data-coll="${x._coll}" data-id="${esc(x._id)}" data-sec="Floor">
+          <div class="prop-top"><b>${n + 1}. ${esc(x._word)} No. ${esc(x.number)}</b> ${outc(x)} <span class="grow"></span>${admin && open && ag.length > 1 ? `<button class="btn btn-outline btn-sm" data-act="up" ${n === 0 ? "disabled" : ""}>&uarr;</button><button class="btn btn-outline btn-sm" data-act="down" ${n === ag.length - 1 ? "disabled" : ""}>&darr;</button>` : ""}<a class="dlink" href="${BASE}${x._coll}/#${esc(x._id)}">Open &rarr;</a></div>
+          <div>${esc(x.title)}</div><div class="meta">${esc(x.sponsors || "")}</div>
+          ${live ? P.panelHtml(x, env, { acct: ctx.acct, admin, coll: x._coll }) : ""}${P.votesHtml(x)}</div>`).join("") : '<div class="empty-state">Nothing is on the agenda yet.</div>'}
+        ${admin && open && free.length ? `<div class="sec" style="margin-top:1rem"><h3 class="sub">Add to this agenda</h3><div id="addPick"></div><div class="form-actions" style="border:0;margin-top:.6rem;padding-top:0"><button class="btn btn-primary btn-sm" data-act="addAgenda">Add to agenda</button></div></div>` : ""}`;
+    };
     ctx.panel.innerHTML = `<div class="card hdr"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; All sessions</button></div>
-        <div class="hline"><span class="hnum">Floor session</span>${open ? badge(e) : '<span class="badge b-gray">Cancelled</span>'}</div>
+        <div class="hline"><span class="hnum">Floor session</span>${open ? badge(e) : '<span class="badge b-gray">Cancelled</span>'} ${F.runBadge(e)}</div>
         <h2 class="htitle">${esc(longDate(e.date))}</h2>
         <dl class="facts"><div><dt>Time</dt><dd>${esc([e.time, e.endTime].filter(Boolean).join(" – ") || "—")}</dd></div><div><dt>Location</dt><dd>${esc(e.location || "—")}</dd></div>${e.description ? `<div><dt>Notes</dt><dd>${esc(e.description)}</dd></div>` : ""}</dl>
-        ${admin && open ? `<div class="actionbar"><button class="btn btn-danger btn-sm" data-act="cancelSession">Cancel session</button><button class="btn btn-danger btn-sm" data-act="deleteSession">Delete</button></div>` : ""}</div>
-      <div class="card"><h2>Agenda</h2>${ag.length ? `<table class="tbl"><thead><tr><th>No.</th><th>Title</th><th>Sponsors</th><th></th></tr></thead><tbody>${ag.map(x => `<tr><td>${esc(x._word)} ${esc(x.number)}</td><td>${esc(x.title)}</td><td class="dim">${esc(x.sponsors || "")}</td><td><a class="dlink" href="${BASE}${x._coll}/#${esc(x.number)}">Record vote &rarr;</a></td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">Nothing is on the agenda yet.</div>'}
-        ${admin && open && free.length ? `<div class="sec" style="margin-top:1.2rem"><h3 class="sub">Add to this agenda</h3><div id="addPick"></div><div class="form-actions" style="border:0;margin-top:.6rem;padding-top:0"><button class="btn btn-primary btn-sm" data-act="addAgenda">Add to agenda</button></div></div>` : ""}</div>`;
-    if (admin && open && free.length) pick = chipPicker(document.getElementById("addPick"), { options: free.map(x => ({ value: x._coll + ":" + x._id, label: `${x._word} No. ${x.number} — ${x.title}${x.floorDate ? " (now " + longDate(x.floorDate) + ")" : ""}` })), placeholder: "Search bills awaiting a floor vote…" });
+        ${admin && open && F.getRun(e).status === "Not started" ? `<div class="actionbar"><button class="btn btn-danger btn-sm" data-act="cancelSession">Cancel session</button><button class="btn btn-danger btn-sm" data-act="deleteSession">Delete</button></div>` : ""}</div>
+      ${open ? F.html(e, { env: { ...env, people: env.people }, items, admin, acct: ctx.acct, agendaHtml, cardHtml: card, openSet }) : '<div class="card"><div class="empty-state">This session was cancelled.</div></div>'}`;
+    const pe = document.getElementById("addPick");
+    if (admin && open && free.length && pe) pick = chipPicker(pe, { options: free.map(x => ({ value: x._coll + ":" + x._id, label: `${x._word} No. ${x.number} — ${x.title}${x.floorDate ? " (now " + longDate(x.floorDate) + ")" : ""}` })), placeholder: "Search bills awaiting a floor vote…" });
   }
 
   /* ---------------------------------------------------------------- form */
@@ -75,12 +91,31 @@ export async function mountSessions(ctx) {
       await reload(); list(); ctx.flash(`Session${weeks ? "s" : ""} scheduled.${moved ? ` ${moved} item${moved === 1 ? "" : "s"} placed on the calendar.` : ""}`);
     } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't schedule: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
   }
+  async function move(b, d) {
+    const ag = agenda(cur), k = ag.findIndex(x => x._id === b.closest(".ag").dataset.id), o = ag[k + d]; if (!o) return;
+    const arr = ag.slice(); [arr[k], arr[k + d]] = [arr[k + d], arr[k]];
+    const batch = writeBatch(db); arr.forEach((x, n) => batch.update(doc(db, x._coll, x._id), { agendaOrder: n }));
+    try { await batch.commit(); invalidate("bills", "resolutions"); const id = cur._id; await reload(); detail(find(id)); } catch (e) { ctx.flash("Couldn't reorder: " + e.message, "err"); }
+  }
   const find = id => events.find(e => e._id === id);
+
+  const floor = F.handlers({
+    me, flash: ctx.flash, env: () => env, items: () => items, cur: () => find(cur._id),
+    presiding: () => { const r = roles.filter(p => P.SPEAKER_ROLES.includes(p.sub)).map(p => p.value), options = r.length ? r : env.people, mine = ctx.acct.name;
+      return { options, def: options.includes(mine) ? mine : (roles.find(p => p.sub === "Speaker") || {}).value || options[0] }; },
+    reload: async () => { const id = cur._id; await reload(); cur = find(id); },
+    refresh: async msg => { const id = cur._id; await reload(); detail(find(id)); if (msg) ctx.flash(msg); }
+  });
+  ctx.panel.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
 
   ctx.on({
     view(b) { view = +b.dataset.i; list(); },
     open: b => detail(find(b.dataset.id)),
     back: () => list(), newSession: form, saveSession: save,
+    ...floor,
+    startEnact: b => { const c = b.closest(".ag"); location.href = `${BASE}${c.dataset.coll}/#${encodeURIComponent(c.dataset.id)}`; },
+    veto: b => { const c = b.closest(".ag"); location.href = `${BASE}${c.dataset.coll}/#${encodeURIComponent(c.dataset.id)}`; },
+    up: b => move(b, -1), down: b => move(b, 1),
     async addAgenda(b) {
       const sel = pick.get(); if (!sel.length) return ctx.flash("Pick at least one item.", "err");
       b.disabled = true;
@@ -106,6 +141,7 @@ export async function mountSessions(ctx) {
   });
 
   await reload();
+  try { roles = await legislatorOptions(); } catch {}
   if (admin) { try { const n = await P.reslot(me); if (n) await reload(); } catch (e) { console.error(e); } }
   const h = decodeURIComponent(location.hash.slice(1)), e0 = h && find(h);
   if (e0) detail(e0); else list();

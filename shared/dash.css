@@ -220,3 +220,14 @@ body.dash-page .chips.seg .chip i{font-style:normal;opacity:.7;margin-left:.3rem
 
 body.dash-page .bar>input#recQ,body.dash-page .bar>input#q{padding:.4rem .6rem;border:1px solid #d1d5db;border-radius:6px;background:#fff;font:inherit;font-size:13.5px;min-width:220px}
 body.dash-page .bar>input#recQ:focus,body.dash-page .bar>input#q:focus{outline:2px solid #14274e33;border-color:#14274e}
+
+body.dash-page .ob{border-top:1px solid #dde3ec;padding:.9rem 0}
+body.dash-page .ob:first-of-type{border-top:0}
+body.dash-page .ob-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.45rem;font-family:Georgia,serif;color:#14274e}
+body.dash-page .ob-n{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:#14274e;color:#fff;font:600 .8rem system-ui,sans-serif}
+body.dash-page .ob-b details{border:1px solid #dde3ec;border-radius:3px;margin:.4rem 0;padding:.45rem .7rem;background:#fff}
+body.dash-page .ob-b details>summary{cursor:pointer}
+body.dash-page .plog{border-left:2px solid #dde3ec;margin-left:.4rem}
+body.dash-page .pl{display:flex;gap:.8rem;padding:.4rem 0 .4rem .8rem;font-size:.92rem;line-height:1.45}
+body.dash-page .pt{flex:0 0 5.2rem;color:#5b6677;font-variant-numeric:tabular-nums}
+body.dash-page .ps{display:inline-block;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#7a5a1a;font-weight:700;margin-right:.35rem}
