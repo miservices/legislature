@@ -556,8 +556,8 @@ async function mountWorkflow(ctx, kind) {
     if (!keepTab) tab = "timeline";
     hash(id);
     const r = cur, hist = asList(r.history);
-    const env = await prepare([...detailFields(), ...docFields()], rows);
-    form = buildForm(detailFields(), r, env); form2 = buildForm(docFields(), r, env);
+    const fenv = await prepare([...detailFields(), ...docFields()], rows);
+    form = buildForm(detailFields(), r, fenv); form2 = buildForm(docFields(), r, fenv);
     ctx.panel.innerHTML = `
       <div class="card hdr"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; All ${plural}</button>
         <span class="grow"></span><a class="dlink" href="../../${plural}/#${esc(r.number)}" target="_blank" rel="noopener">View public page &nearr;</a></div>
