@@ -24,7 +24,7 @@ const runHtml = r => {
 };
 const dirLabel = (op, act, sec) => `${op === "amend" ? "Amends" : op === "repeal" ? "Repeals" : "Adds"} Public Act ${act}, Sec. ${sec}`;
 const dirHtml = (op, act, sec) => `<div class="dir" contenteditable="false" data-op="${op}" data-act="${act}" data-sec="${esc(sec)}">${esc(dirLabel(op, act, sec))}<i title="Remove">&times;</i></div>`;
-const chapHtml = (num, title) => `<div class="dir ch" contenteditable="false" data-chapter="${esc(num)}" data-title="${esc(title || "")}">Chapter ${esc(num)}${title ? " — " + esc(title) : ""}<i title="Remove">&times;</i></div>`;
+const chapHtml = (num, title) => `<div class="dir ch" style="display:block;text-align:center;background:none;border-radius:0;color:#111;padding:.35rem 0;margin:10px 0 2px;font:700 15px 'Courier New',Courier,monospace;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px" contenteditable="false" data-chapter="${esc(num)}" data-title="${esc(title || "")}">Chapter ${esc(num)}${title ? " — " + esc(title) : ""}<i title="Remove">&times;</i></div>`;
 /* Auto-bold "Sec. 12." at the start of a line. */
 const withSecBold = runs => {
   const text = runsText(runs), m = text.match(SECRE) || text.match(ENACT);
@@ -125,7 +125,7 @@ export async function mountDrafter(ctx) {
   const $ = s => root.querySelector(s);
   const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + id : ""));
   const stamp = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  if (!document.querySelector("link[data-doccss]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = new URL("doc.css", import.meta.url).href; l.setAttribute("data-doccss", ""); document.head.appendChild(l); }
+  if (!document.querySelector("link[data-doccss]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = new URL("doc.css?v=3", import.meta.url).href; l.setAttribute("data-doccss", ""); document.head.appendChild(l); }
 
   /* ------------------------------------------------------------ drafts list */
   async function showList() {
