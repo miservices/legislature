@@ -89,6 +89,8 @@
 .ed>div{min-height:1.65em;text-indent:2.4em}
 .ed>div.cont{text-indent:0}
 .ed .dir{display:inline-block;text-indent:0;margin:2px 0;padding:.12rem .6rem;border-radius:999px;background:#e0e7ff;color:#3730a3;font:600 12px Inter,system-ui,sans-serif;user-select:none;cursor:default}
+.ed .dir.ch{display:block;background:none;border-radius:0;padding:.35rem 0;margin:10px 0 2px;text-align:center;color:#111;font:700 15px "Courier New",Courier,monospace;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px;letter-spacing:0}
+.ed .dir.ch i{text-decoration:none;display:inline-block;margin-left:.6rem}
 .ed .dir i{font-style:normal;margin-left:.5rem;cursor:pointer;opacity:.6}.ed .dir i:hover{opacity:1}
 .ed.empty>div:first-child:before{content:"Start typing, or press + Section to add the first numbered section.";color:#9ca3af}
 .dr-side .card{margin-bottom:.8rem;padding:1rem}

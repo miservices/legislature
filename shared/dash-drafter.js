@@ -7,7 +7,14 @@ import { blocks, carryMarks, parseInline, serializeRuns, runsText, clean, dirLin
 import { todayISO } from "./dash-core.js?v=2";
 
 const SECRE = /^\s*(Sec\.\s*)(\d+[A-Za-z]*)(\.)/;
-const NB = / /g;
+const NB = /\u00a0/g;
+const ENACT = /^\s*Enacting\s+sec\.\s*\d+[A-Za-z]*\./i;
+const CITE_PREFIX = 'This act shall be known and may be cited as the "';
+const NOTITLE = "title of the act";
+const citeLine = t => `**Sec. 1.** ${CITE_PREFIX}${t || NOTITLE}."`;
+const ENACT_LINE = "**Enacting sec. 1.** This act shall take effect 14 days from its enactment.";
+/* What a new bill starts with: the short-title section and the effective-date section. */
+const defaultMd = (type, action, title) => type === "Resolution" ? "" : action === "create" ? `${citeLine(title)}\n\n${ENACT_LINE}` : ENACT_LINE;
 
 /* ---------------------------------------------------------------- editor <-> Markdown */
 const runHtml = r => {
@@ -20,7 +27,7 @@ const dirHtml = (op, act, sec) => `<div class="dir" contenteditable="false" data
 const chapHtml = (num, title) => `<div class="dir ch" contenteditable="false" data-chapter="${esc(num)}" data-title="${esc(title || "")}">Chapter ${esc(num)}${title ? " — " + esc(title) : ""}<i title="Remove">&times;</i></div>`;
 /* Auto-bold "Sec. 12." at the start of a line. */
 const withSecBold = runs => {
-  const text = runsText(runs), m = text.match(SECRE);
+  const text = runsText(runs), m = text.match(SECRE) || text.match(ENACT);
   if (!m) return runs;
   const len = m[0].length, out = []; let used = 0;
   for (const r of runs) {
@@ -114,7 +121,7 @@ function setSel(block, a, b = a) {
 /* ---------------------------------------------------------------- the page */
 export async function mountDrafter(ctx) {
   const root = ctx.panel, uid = ctx.uid, me = ctx.acct.name;
-  let draft = null, nameTouched = false, dirty = false, timer = null, tab = "edit", saving = Promise.resolve(), acts = null;
+  let introNo = "", citeTitle = NOTITLE, lastAction = "create", draft = null, nameTouched = false, dirty = false, timer = null, tab = "edit", saving = Promise.resolve(), acts = null;
   const $ = s => root.querySelector(s);
   const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + id : ""));
   const stamp = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -136,14 +143,14 @@ export async function mountDrafter(ctx) {
     } catch (e) { console.error(e); $("#dl").innerHTML = '<div class="msg err">Couldn\'t load your drafts.</div>'; }
   }
   async function newDraft(type, extra = {}) {
-    const base = { ownerUid: uid, ownerName: me, type, name: type === "Resolution" ? "Untitled resolution" : "Untitled bill", action: "create", actTitle: "", target: "", purpose: "", committee: "", md: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra };
+    const base = { ownerUid: uid, ownerName: me, type, name: type === "Resolution" ? "Untitled resolution" : "Untitled bill", action: "create", actTitle: "", target: "", purpose: "", committee: "", md: defaultMd(type, "create", ""), createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra };
     const ref = await addDoc(collection(db, "drafts"), base);
     return openDraft(ref.id);
   }
   async function openDraft(id) {
     const snap = await getDoc(doc(db, "drafts", id));
     if (!snap.exists()) return showList();
-    draft = { id, ...snap.data() }; nameTouched = !/^Untitled /.test(draft.name || "") ; hash(id); tab = "edit"; drawEditor();
+    draft = { id, ...snap.data() }; nameTouched = !/^Untitled /.test(draft.name || "") ; hash(id); tab = "edit"; lastAction = draft.action || "create"; citeTitle = draft.actTitle || NOTITLE; drawEditor();
   }
 
   /* ------------------------------------------------------------ editor */
@@ -162,31 +169,67 @@ export async function mountDrafter(ctx) {
         ${res ? "" : '<span class="sep"></span><button class="txt" data-act="amendDlg" title="Amend, repeal or add a section of an existing public act">Amend an act…</button>'}
       </div>
       <div id="paneEdit" class="dr-body" ${tab === "edit" ? "" : "hidden"}>
-        <div class="dr-paper"><div class="dr-head">${res ? "RESOLUTION" : "BILL"} NO. ___</div><div class="dr-sub">The number and date are assigned when it is introduced.</div>
+        <div class="dr-paper"><div class="dr-head" id="dHead">${res ? "RESOLUTION" : "BILL"} NO. ${esc(introNo || "___")}</div><div class="dr-sub">The number and date fill in automatically and keep updating until it is introduced.</div>
           <div class="dr-pre" id="pre"></div><div class="dr-enact">${res ? "THE LEGISLATURE RESOLVES:" : "THE PEOPLE OF THE STATE OF MICHIGAN ENACT:"}</div>
           <div class="ed" id="ed" contenteditable="true" spellcheck="true"></div></div>
         <aside class="dr-side">
           <div class="card"><h3>${res ? "Resolution" : "Bill"} details</h3>
             ${res ? "" : `<div class="field"><label>This bill will</label><select id="dAction"><option value="create">Create a new act</option><option value="amend">Amend an existing act</option><option value="repeal">Repeal an act</option></select></div>
-            <div class="field" id="fTitle"><label>Title of the new act</label><input id="dTitle" placeholder="Michigan code of criminal procedure act"></div>
-            <div class="field" id="fTarget"><label>Act being amended or repealed</label><input id="dTarget" placeholder='1931 PA 328, entitled "Michigan penal code act,"'></div>`}
-            <div class="field"><label>${res ? "Resolution reads" : "Purpose"}</label><textarea id="dPurpose" rows="5" placeholder="${res ? "to urge… / to commend…" : "to govern criminal procedure; to provide for bail; and to repeal inconsistent acts"}"></textarea></div>
+            <div class="field" id="fTitle"><label>Title of the new act</label><input id="dTitle" placeholder="executive organization act"></div>
+            <div class="field" id="fTarget"><label>Act being amended or repealed</label><input id="dTarget" placeholder="1972 PA 348"></div>`}
+            <div class="field"><label id="lPurpose">${res ? "Resolution reads" : "Purpose"}</label><textarea id="dPurpose" rows="5" placeholder="${res ? "to urge… / to commend…" : "to govern criminal procedure; to provide for bail; and to repeal inconsistent acts"}"></textarea></div>
             <div class="field"><label>Suggested committee</label><select id="dCom"><option value="">No preference</option>${COMMITTEES.map(c => `<option>${esc(c)}</option>`).join("")}</select></div></div>
-          <div class="card"><h3>Writing tips</h3><div class="hint" style="line-height:1.55">• One paragraph per line; <b>Sec. 1.</b> bolds itself.<br>• <b>+ Section</b> adds the next number. <b>Renumber</b> fixes the order.<br>• To change existing law use <b>Amend an act…</b>: it inserts the current text; <s>strike</s> what goes and <u>underline</u> what's new.<br>• Keep an amended section's lines together; a blank line ends it.</div></div>
+          <div class="card"><h3>Writing tips</h3><div class="hint" style="line-height:1.55">• One paragraph per line; <b>Sec. 1.</b> bolds itself.<br>• Sec. 1 and the effective-date section are added for you. <b>+ Section</b> adds the next number before the effective-date section.<br>• To change existing law use <b>Amend an act…</b>: it inserts the current text; <s>strike</s> what goes and <u>underline</u> what's new.<br>• Keep an amended section's lines together; a blank line ends it.</div></div>
         </aside></div>
       <div id="panePrev" class="dr-prev" ${tab === "preview" ? "" : "hidden"}></div></div>`;
     const ed = $("#ed");
     ed.innerHTML = mdToHtml(draft.md); toggleEmpty();
     if (!res) { $("#dAction").value = draft.action || "create"; $("#dTitle").value = draft.actTitle || ""; $("#dTarget").value = draft.target || ""; }
     $("#dPurpose").value = draft.purpose || ""; $("#dCom").value = draft.committee || "";
-    syncFields(); drawPre();
+    syncFields(); drawPre(); refreshNo();
     document.execCommand("defaultParagraphSeparator", false, "div");
     if (tab === "preview") drawPreview();
   }
   const syncFields = () => {
     const a = $("#dAction")?.value || "create";
-    if ($("#fTitle")) { $("#fTitle").hidden = a !== "create"; $("#fTarget").hidden = a === "create"; }
+    if (!$("#fTitle")) return;
+    $("#fTarget").hidden = a === "create";
+    $("#fTitle").querySelector("label").textContent = a === "create" ? "Title of the new act" : "Title of the act";
+    $("#lPurpose").textContent = a === "create" ? "Purpose" : "Sections affected";
+    $("#dPurpose").placeholder = a === "create" ? "to organize the executive and administrative agencies of state government; and to establish principal departments" : "by amending section 9 being MCL 554.609";
   };
+  /* The next free number and today's date, shown on the draft and refreshed whenever the page is looked at again. */
+  async function refreshNo() {
+    if (!draft) return;
+    if (draft.substituteFor) introNo = String(draft.substituteFor);
+    else {
+      try {
+        const snap = await getDocs(collection(db, draft.type === "Resolution" ? "resolutions" : "bills"));
+        introNo = String(snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0) + 1);
+      } catch (e) { console.error(e); }
+    }
+    const h = $("#dHead"); if (h) h.textContent = `${draft.type === "Resolution" ? "RESOLUTION" : "BILL"} NO. ${introNo || "___"}`;
+    drawPre(); if (tab === "preview") drawPreview();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && draft) refreshNo(); });
+  /* Keep the "may be cited as" line in step with the act title, unless it has been edited by hand. */
+  function syncCite() {
+    if (!$("#ed") || !$("#dAction") || draft.type === "Resolution" || $("#dAction").value !== "create") return;
+    const t = $("#dTitle").value.trim() || NOTITLE, want = `Sec. 1. ${CITE_PREFIX}${citeTitle}."`;
+    const b = [...$("#ed").children].find(x => x.textContent.replace(NB, " ") === want);
+    if (!b) return;
+    b.innerHTML = withSecBold([{ t: `Sec. 1. ${CITE_PREFIX}${t}."`, b: 0, i: 0, u: 0, s: 0 }]).map(runHtml).join("");
+    citeTitle = t;
+  }
+  /* Switching between a new act and an amendment swaps the starting text, but only if it has not been touched. */
+  function swapDefault() {
+    const ed = $("#ed"), now = $("#dAction").value, was = lastAction; lastAction = now;
+    if (draft.type === "Resolution" || (was === "create") === (now === "create")) return;
+    const old = citeTitle === NOTITLE ? "" : citeTitle;
+    if (domToMd(ed).trim() !== defaultMd("Bill", was, old).trim()) return;
+    const t = now === "create" ? $("#dTitle").value.trim() : "";
+    ed.innerHTML = mdToHtml(defaultMd("Bill", now, t)); citeTitle = t || NOTITLE; toggleEmpty();
+  }
   const toggleEmpty = () => { const ed = $("#ed"); if (ed) ed.classList.toggle("empty", !ed.textContent.trim() && !ed.querySelector(".dir")); };
   function readMeta() {
     if (draft.type !== "Resolution") { draft.action = $("#dAction").value; draft.actTitle = $("#dTitle").value.trim(); draft.target = $("#dTarget").value.trim(); }
@@ -195,10 +238,10 @@ export async function mountDrafter(ctx) {
     draft.purpose = $("#dPurpose").value.trim(); draft.committee = $("#dCom").value;
     if (tab === "edit" && $("#ed")) draft.md = domToMd($("#ed"));
   }
-  const asDoc = () => ({ ...fromDraft({ ...draft, sponsors: me }), actTitle: undefined, title: draft.actTitle, kind: draft.type === "Resolution" ? "resolution" : "bill", date: "" });
+  const asDoc = () => ({ ...fromDraft({ ...draft, sponsors: me }), actTitle: undefined, title: draft.actTitle, kind: draft.type === "Resolution" ? "resolution" : "bill", date: todayISO(), number: introNo });
   function drawPre() {
     const d = asDoc(), pp = preambleParts(d);
-    $("#pre").innerHTML = `${esc(introDate(""))}, introduced by <b>${esc(me)}</b>.<br>${pp.lead ? esc(pp.lead) + "<br>&nbsp;&nbsp;<b>" + esc(pp.title) + "</b><br>" : ""}${esc(pp.text)}`;
+    $("#pre").innerHTML = `${esc(introDate(d.date))}, introduced by <b>${esc(me)}</b>.<br>${pp.lead ? esc(pp.lead) + "<br>&nbsp;&nbsp;<b>" + esc(pp.title) + "</b><br>" : ""}${esc(pp.text)}`;
   }
   function drawPreview() {
     readMeta();
@@ -225,7 +268,7 @@ export async function mountDrafter(ctx) {
   const isBoldAll = (block, len) => { const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); let n, seen = 0; while ((n = w.nextNode()) && seen < len) { if (!n.parentElement.closest("b,strong")) return false; seen += n.nodeValue.length; } return true; };
   function autoBold(block) {
     if (!block || block.classList.contains("dir")) return;
-    const text = block.textContent.replace(NB, " "), m = text.match(SECRE);
+    const text = block.textContent.replace(NB, " "), m = text.match(SECRE) || text.match(ENACT);
     if (!m) return;
     const len = m[0].length;
     if (isBoldAll(block, len)) return;
@@ -240,7 +283,10 @@ export async function mountDrafter(ctx) {
     const ed = $("#ed"), t = document.createElement("div"); t.innerHTML = html;
     const nodes = [...t.childNodes];
     if (!ed.textContent.trim() && !ed.querySelector(".dir")) ed.innerHTML = "";
-    nodes.forEach(n => ed.appendChild(n)); return nodes;
+    let anchor = [...ed.children].reverse().find(b => ENACT.test(b.textContent.replace(NB, " ")));
+    const prev = anchor && anchor.previousElementSibling;
+    if (prev && !prev.textContent.trim() && !prev.classList.contains("dir")) anchor = prev;
+    nodes.forEach(n => anchor ? ed.insertBefore(n, anchor) : ed.appendChild(n)); return nodes;
   }
   function caretToEnd(block) {
     const r = document.createRange(), sel = getSelection();
@@ -296,6 +342,7 @@ export async function mountDrafter(ctx) {
       <div class="field"><label>What to do</label><select id="mOp"><option value="amend">Amend a section (rewrite it)</option><option value="repeal">Repeal a section</option><option value="add">Add a new section</option></select></div>
       <div class="field" id="mSecW"><label>Section</label><select id="mSec"></select></div>
       <div class="field" id="mNewW" hidden><label>New section number</label><input id="mNew" placeholder="e.g. 3a"></div>
+      <div class="field"><label>MCL citation (optional)</label><input id="mMcl" placeholder="e.g. 554.609"></div>
       <div id="mNote" class="hint"></div>
       <div class="form-actions"><button class="btn btn-primary" id="mGo" disabled>Insert</button><button class="btn btn-outline" id="mX">Cancel</button></div></div>`;
     document.body.appendChild(bg);
@@ -326,7 +373,17 @@ export async function mountDrafter(ctx) {
       const nodes = insertBlocks(html);
       bg.remove(); toggleEmpty(); queueSave();
       const target = [...nodes].reverse().find(x => x.textContent.trim() && !x.classList.contains("dir")); if (target) caretToEnd(target);
-      if (document.querySelector("#dAction") && $("#dAction").value === "create" && !$("#dTitle").value) { $("#dAction").value = "amend"; syncFields(); }
+      const ac = $("#dAction");
+      if (ac) {
+        if (ac.value === "create" && !$("#dTitle").value) { ac.value = "amend"; swapDefault(); }
+        if (ac.value !== "create") {
+          const mcl = q("#mMcl").value.trim().replace(/^MCL\s*/i, ""), part = `${op === "amend" ? "amending" : op === "repeal" ? "repealing" : "adding"} section ${sec}${mcl ? " being MCL " + mcl : ""}`, pu = $("#dPurpose").value.trim().replace(/\.$/, "");
+          if (!$("#dTarget").value) $("#dTarget").value = `${act.year} PA ${act.number}`;
+          if (!$("#dTitle").value) $("#dTitle").value = actDoc.title || act.title || "";
+          $("#dPurpose").value = pu ? `${pu}; and by ${part}` : `by ${part}`;
+          syncFields(); readMeta(); drawPre(); queueSave();
+        }
+      }
     };
   }
 
@@ -338,6 +395,7 @@ export async function mountDrafter(ctx) {
     if (draft.type !== "Resolution") {
       if (draft.action === "create" && !draft.actTitle) return ctx.flash("Enter the title of the new act in the details panel.", "err");
       if (draft.action !== "create" && !draft.target) return ctx.flash("Enter the act being amended or repealed in the details panel.", "err");
+      if (draft.action !== "create" && !draft.actTitle) return ctx.flash("Enter the title of that act in the details panel.", "err");
     }
     if (!draft.purpose) return ctx.flash("Add a purpose so the bill has a description.", "err");
     if (!confirm(draft.substituteFor ? `Publish this as ${draft.vtype === "amended" ? "an amended version" : "a substitute"} of Bill No. ${draft.substituteFor}?` : "Submit this for introduction? You won't be able to edit the submitted copy.")) return;
@@ -373,9 +431,9 @@ export async function mountDrafter(ctx) {
   root.addEventListener("input", e => {
     if (!draft) return;
     if (e.target.id === "ed") { if (!(e.inputType || "").startsWith("history")) autoBold(edBlock()); toggleEmpty(); queueSave(); }
-    else if (/^(dName|dAction|dTitle|dTarget|dPurpose|dCom)$/.test(e.target.id)) { if (e.target.id === "dName") nameTouched = true; syncFields(); readMeta(); drawPre(); queueSave(); }
+    else if (/^(dName|dAction|dTitle|dTarget|dPurpose|dCom)$/.test(e.target.id)) { if (e.target.id === "dName") nameTouched = true; if (e.target.id === "dTitle") syncCite(); syncFields(); readMeta(); drawPre(); queueSave(); }
   });
-  root.addEventListener("change", e => { if (draft && /^(dAction|dCom)$/.test(e.target.id)) { syncFields(); readMeta(); drawPre(); queueSave(); } });
+  root.addEventListener("change", e => { if (draft && /^(dAction|dCom)$/.test(e.target.id)) { if (e.target.id === "dAction") swapDefault(); syncFields(); readMeta(); drawPre(); queueSave(); } });
   root.addEventListener("mousedown", e => { if (e.target.closest("#tool button")) e.preventDefault(); });
   root.addEventListener("click", e => {
     const x = e.target.closest(".dir i"); if (x) { x.parentElement.remove(); toggleEmpty(); queueSave(); return; }
@@ -404,7 +462,7 @@ export async function mountDrafter(ctx) {
     openDraft: b => openDraft(b.dataset.id),
     async delDraft(b) { if (!confirm("Delete this draft permanently?")) return; await deleteDoc(doc(db, "drafts", b.dataset.id)); showList(); },
     toList: () => showList(),
-    tab(b) { readMeta(); tab = b.dataset.t; root.querySelectorAll(".dr-tabs button").forEach(x => x.classList.toggle("on", x === b)); $("#paneEdit").hidden = tab !== "edit"; $("#panePrev").hidden = tab !== "preview"; $("#tool").style.visibility = tab === "edit" ? "" : "hidden"; if (tab === "preview") drawPreview(); },
+    tab(b) { readMeta(); tab = b.dataset.t; root.querySelectorAll(".dr-tabs button").forEach(x => x.classList.toggle("on", x === b)); $("#paneEdit").hidden = tab !== "edit"; $("#panePrev").hidden = tab !== "preview"; $("#tool").style.visibility = tab === "edit" ? "" : "hidden"; if (tab === "preview") drawPreview(); refreshNo(); },
     addSec: addSection, addChap: chapterDialog, renumber, amendDlg: amendDialog, submit,
     async pdf() {
       if (!window.jspdf) { try { await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); } catch { return ctx.flash("Couldn't load the PDF library.", "err"); } }

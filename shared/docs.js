@@ -9,7 +9,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const ymd = iso => { const [y, m, d] = String(iso || "").slice(0, 10).split("-").map(Number); return { y, m, d }; };
 const ord = n => { const v = n % 100; return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th"); };
 export const fullDate = iso => { const { y, m, d } = ymd(iso); return y ? `${MONTHS[m - 1]} ${d}, ${y}` : ""; };
-export const introDate = iso => { const { y, m, d } = ymd(iso); return y ? `${MONTHS[m - 1]} ${ord(d)} of ${y}` : "(date of introduction)"; };
+export const introDate = iso => { const { y, m, d } = ymd(iso); return y ? `${String(d).padStart(2, "0")} ${MONTHS[m - 1]} ${y}` : "(date of introduction)"; };
 const printed = iso => { const { y, m, d } = ymd(iso); return y ? `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}-${y}` : "DRAFT"; };
 const joinNames = a => a.length < 2 ? a.join("") : a.length === 2 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 
@@ -168,7 +168,9 @@ export function preambleParts(d) {
   const title = clean(d.title).trim(), target = clean(d.target).trim(), purpose = clean(d.purpose).trim().replace(/[.;]+$/, "");
   if (d.kind === "resolution") return { lead: "", title: "", text: `A resolution${purpose ? " " + purpose : ""}.` };
   if (!d.action || d.action === "create") return { lead: "A bill to create a new act entitled", title: `"${title || "(title of the act)"}";`, text: purpose ? purpose + "." : "" };
-  return { lead: "", title: "", text: `A bill to ${d.action === "repeal" ? "repeal" : "amend"} ${target || "(act to be amended)"}${purpose ? "; " + purpose : ""}.` };
+  const verb = d.action === "repeal" ? "repeal" : "amend";
+  if (!title) return { lead: "", title: "", text: `A bill to ${verb} ${target || "(act to be amended)"}${purpose ? "; " + purpose : ""}.` };
+  return { lead: `A bill to ${verb} ${target || "(act to be amended)"} entitled`, title: `"${title}"`, text: purpose ? purpose + "." : "" };
 }
 const introLine = d => {
   const sp = joinNames((d.sponsors ? (Array.isArray(d.sponsors) ? d.sponsors : String(d.sponsors).split(/,\s*/)) : []).map(s => clean(s).trim()).filter(Boolean));
@@ -301,7 +303,7 @@ const runHtml = r => { let h = esc(r.t); if (r.b) h = `<b>${h}</b>`; if (r.i) h 
 const paraHtml = (line, cls = "") => `<p class="${cls}">${cleanRuns(parseInline(line)).map(runHtml).join("")}</p>`;
 const actSentence = (d, word = "AN ACT") => {
   const pp = preambleParts({ ...d, kind: "bill" });
-  const t = pp.lead ? `to create a new act entitled ${pp.title} ${pp.text}` : pp.text.replace(/^A bill /, "");
+  const t = pp.lead ? `${pp.lead.replace(/^A bill /, "")} ${pp.title} ${pp.text}` : pp.text.replace(/^A bill /, "");
   return `${word} ${t}`.replace(/\s+/g, " ").trim();
 };
 
