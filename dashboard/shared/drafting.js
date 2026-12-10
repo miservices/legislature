@@ -584,14 +584,23 @@ export async function mountDrafter(ctx) {
 
   /* ------------------------------------------------------------ start */
   const q = new URLSearchParams(location.search), subN = q.get("substitute") || q.get("amended"), vtype = q.get("amended") ? "amended" : "substitute", h = decodeURIComponent(location.hash.slice(1));
+  if (subN && !ctx.isAdmin) ctx.flash("Only the Speaker's office can write a substitute or an amended version.", "err");
   if (subN && ctx.isAdmin) {
     try {
-      const ds = await getDocs(query(collection(db, "documents"), where("ref", "==", `bill-${subN}`)));
-      const vs = ds.docs.map(d => d.data()).filter(d => d.type === "introduced" || d.type === "substitute" || d.type === "amended").sort((a, b) => (a.sub || 0) - (b.sub || 0));
+      /* Collect every version of the bill: by the bill's own document links first, then by the ref field. */
+      const found = new Map(), bsnap = await getDoc(doc(db, "bills", String(subN)));
+      const ids = new Set([`bill-${subN}`, ...((bsnap.exists() ? bsnap.data().docLinks : []) || []).map(l => l.id).filter(id => new RegExp(`^bill-${subN}(-[sa]\\d+)?$`).test(id))]);
+      await Promise.all([...ids].map(async id => { const s = await getDoc(doc(db, "documents", id)); if (s.exists()) found.set(id, s.data()); }));
+      try { (await getDocs(query(collection(db, "documents"), where("ref", "==", `bill-${subN}`)))).docs.forEach(d => found.set(d.id, d.data())); } catch (e) { console.error(e); }
+      const textOf = d => d.md || d.text || d.body || "";
+      const vs = [...found.values()].filter(d => ["introduced", "substitute", "amended"].includes(d.type) && textOf(d).trim()).sort((x, y) => (x.sub || 0) - (y.sub || 0));
       const base = vs[vs.length - 1];
-      if (base) { history.replaceState(null, "", location.pathname); return newDraft("Bill", { name: `${vtype === "amended" ? "Amended version of" : "Substitute for"} Bill No. ${subN}`, substituteFor: Number(subN), vtype, action: base.action || "create", actTitle: base.title || "", target: base.target || "", purpose: base.purpose || "", committee: base.committee || "", md: base.md || "" }); }
-      ctx.flash(`Bill No. ${subN} has no digital text to build a new version from.`, "err");
-    } catch (e) { console.error(e); ctx.flash("Couldn't start the substitute.", "err"); }
+      if (base) {
+        history.replaceState(null, "", location.pathname);
+        return newDraft("Bill", { name: `${vtype === "amended" ? "Amended version of" : "Substitute for"} Bill No. ${subN}`, substituteFor: Number(subN), vtype, action: base.action || "create", actTitle: base.title || "", target: base.target || "", purpose: base.purpose || "", committee: base.committee || (bsnap.exists() ? bsnap.data().committee : "") || "", md: textOf(base) });
+      }
+      ctx.flash(`Bill No. ${subN} has no text on file to build from (${found.size} document${found.size === 1 ? "" : "s"} found, none with text). Nothing was created.`, "err");
+    } catch (e) { console.error(e); ctx.flash("Couldn't start the substitute: " + (e.message || e), "err"); }
   }
   if (h) return openDraft(h);
   await showList();
