@@ -87,26 +87,20 @@ const CSS = `
 .br-st.cur i{background:var(--gold2);border-color:var(--gold);color:#2b1e00}
 .br-st.fail i{background:#a32d2d;border-color:#a32d2d;color:#fff}.br-st.fail{color:#a32d2d}.br-st.fail:before{background:#a32d2d}.br-st.warn i{background:#d9a21b;border-color:#b8892b;color:#2b1e00}
 .br-printdoc{display:none}
-@page{size:letter;margin:.8in .9in .9in}
+@page{size:letter;margin:1in 1in 1in}
 @media print{
   body :not(.br-printdoc):not(:has(.br-printdoc)):not(.br-printdoc *){display:none!important}
   html,body{background:#fff!important}
   .br-lay,.br-card{display:block!important;border:0!important;padding:0!important;margin:0!important;box-shadow:none!important;background:#fff!important;max-width:none!important;width:auto!important}
-  .br-printdoc{display:block!important;color:#000;font:12pt/1.55 "Times New Roman",Times,"Liberation Serif",serif}
-  .pd-head{text-align:center;margin-bottom:14pt}.pd-state{font-size:9.5pt;letter-spacing:.32em;text-transform:uppercase}
-  .pd-name{font-size:21pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:2pt 0 6pt}
-  .pd-rule{border-top:2.2pt solid #000;border-bottom:.7pt solid #000;height:3pt}
-  .pd-book{font-size:10.5pt;letter-spacing:.2em;text-transform:uppercase;margin-top:6pt;font-variant:small-caps}
-  .pd-where{font-size:10.5pt;text-transform:uppercase;letter-spacing:.08em;color:#222;margin:18pt 0 2pt}
-  .pd-cite{font-size:22pt;font-weight:700;line-height:1.15}
-  .pd-cap{font-size:13pt;font-style:italic;margin:3pt 0 14pt;padding-bottom:9pt;border-bottom:.7pt solid #000}
-  .pd-text{text-align:justify;hyphens:auto}.pd-text div{margin-bottom:7pt!important;orphans:3;widows:3}
-  .pd-part{margin-top:18pt;break-inside:avoid}.pd-ph{font-size:10pt;font-weight:700;letter-spacing:.18em;text-transform:uppercase;border-bottom:.7pt solid #000;padding-bottom:2pt;margin-bottom:6pt}
-  .pd-ol{margin:0;padding-left:20pt;font-size:11pt}.pd-ol li{margin-bottom:3pt}.pd-list{font-size:11pt;margin:0}
-  .pd-t{width:100%;border-collapse:collapse;font-size:10.5pt}.pd-t th{text-align:left;border-bottom:.7pt solid #000;padding:2pt 6pt 3pt 0;font-size:9.5pt;letter-spacing:.08em;text-transform:uppercase}.pd-t td{padding:3pt 6pt 3pt 0;border-bottom:.3pt solid #999;vertical-align:top}
-  .pd-foot{margin-top:26pt;border-top:.7pt solid #000;padding-top:5pt;font-size:9pt;text-align:center;color:#222}.pd-sim{margin-top:3pt;font-size:8pt;font-style:italic;color:#444}
+  .br-printdoc{display:block!important;color:#000;font:12pt/1.45 "Times New Roman",Times,"Liberation Serif",serif}
+  .pd-act{font-weight:700;text-transform:uppercase;font-size:12pt;line-height:1.25;margin:0}
+  .pd-actno{font-size:12pt;margin:0 0 14pt}
+  .pd-sec{font-weight:700;margin:0 0 10pt;text-align:left}
+  .pd-text{text-align:left}.pd-text div{margin-bottom:8pt!important;orphans:3;widows:3}
+  .pd-hist{margin-top:14pt;font-size:11pt}.pd-hist b{font-weight:700}
+  .pd-notes{margin-top:10pt;font-size:11pt}.pd-notes b{font-weight:700;font-style:italic}.pd-notes div{margin-bottom:3pt}
+  .pd-sim{margin-top:24pt;padding-top:6pt;border-top:.5pt solid #777;font-size:8.5pt;font-style:italic;color:#444}
 }
-@page{@top-center{content:"MICHIGAN LEGISLATURE";font:8pt "Times New Roman",serif;letter-spacing:.2em;color:#444}@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt "Times New Roman",serif;color:#333}}
 .br-tabs{display:flex;gap:2px;border-bottom:2px solid var(--navy);margin:20px 0 18px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.br-tabs::-webkit-scrollbar{display:none}.br-tabs button{font:600 14.5px inherit;border:0;background:none;padding:10px 16px;cursor:pointer;color:#5d6b80;border-bottom:3px solid transparent;white-space:nowrap}.br-tabs button:hover{color:var(--navy)}.br-tabs button.on{color:var(--navy);border-bottom-color:var(--gold2,#c8a24a)}.br-tabs i{font-style:normal;font-size:12px;background:#e6ebf3;color:#43526b;border-radius:99px;padding:1px 8px;margin-left:6px}
 .br-pane{display:none}.br-pane.on{display:block}.br-lst{width:100%;border-collapse:collapse;font-size:14.5px}.br-lst th{text-align:left;font:700 11px inherit;letter-spacing:.1em;text-transform:uppercase;color:#5d6b80;padding:8px 12px;border-bottom:2px solid #dde3ec}.br-lst td{padding:11px 12px;border-bottom:1px solid #eef1f6;vertical-align:top}.br-lst tr:hover td{background:#f8fafd}.br-none{color:#8793a3;padding:6px 0}.br-notes{white-space:pre-wrap;font-size:15px;line-height:1.65}
 .br-tl{border-left:2px solid var(--navy);margin-left:6px}
@@ -312,17 +306,20 @@ export async function startLaw({ mode }) {
     const c = s.chapter, k = isConst(c), when = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
     const part = (title, body) => body ? `<div class="pd-part"><div class="pd-ph">${title}</div>${body}</div>` : "";
     const ol = a => `<ol class="pd-ol">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
-    return `<div class="br-printdoc">
-      <div class="pd-head"><div class="pd-state">State of Michigan</div><div class="pd-name">Michigan Legislature</div><div class="pd-rule"></div><div class="pd-book">${k ? "Constitution of Michigan" : "Michigan Compiled Laws"}</div></div>
-      <div class="pd-where">${k ? `Article ${esc(roman(c))}` : `Chapter ${esc(c)}`}${chTitle(c) ? ` &mdash; ${esc(chTitle(c))}` : ""}</div>
-      <div class="pd-cite">${esc(label(cite))}</div>
-      <div class="pd-cap">${esc(s.title || "")}</div>
+    const actName = (chTitle(c) ? (k ? "Constitution of Michigan" : "Michigan " + chTitle(c)) : (k ? "Constitution of Michigan" : "Michigan Compiled Laws")).toUpperCase() + " (EXCERPT)";
+    const pa = ((hist[0] || "").match(/(\d{4})\s+PA\s+(\d+)/) || []), actNo = pa[1] ? `Act ${pa[2]} of ${pa[1]}` : (k ? "Article " + roman(c) : "Chapter " + c);
+    const latest = acts.filter(x => x.year && x.number != null).sort((x, y) => (y.year - x.year) || (Number(y.number) - Number(x.number)))[0];
+    const through = latest ? `Michigan Compiled Laws\\A Complete Through PA ${latest.number} of ${latest.year}` : "Michigan Compiled Laws";
+    const q = x => String(x).replace(/["\\]/g, "");
+    const box = "font:9pt 'Times New Roman',serif;color:#000;vertical-align:top;padding-top:8pt;white-space:pre";
+    const foot = `@page{@top-left{content:"${q(actName)}\\A ${q(actNo)}";font:bold 10.5pt 'Times New Roman',serif;color:#000;white-space:pre;vertical-align:bottom;padding-bottom:6pt;text-align:left}@bottom-left{content:"Rendered ${q(when)}";${box};text-align:left}@bottom-center{content:"Page " counter(page) "\\A Courtesy of legislature.migovt.org";${box};text-align:center}@bottom-right{content:"${through.replace(/"/g, "")}";${box};text-align:right}}`;
+    const hline = hist.length ? hist.map(h => h.replace(/\.$/, "")).join(";\u2014") + "." : "";
+    return `<div class="br-printdoc"><style>${foot}</style>
+      <div class="pd-sec">${k ? esc(label(cite)) : esc(cite)} &nbsp;${esc(s.title || "")}</div>
       <div class="pd-text">${lawText(s.text, new Set(secList)).replace(/ class="br-cite"/g, "") || "<p>No text is on file for this section.</p>"}</div>
-      ${part("History", hist.length ? ol(hist) : "")}
-      ${part("Amendments", amend.length ? `<table class="pd-t"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td>${esc(a.year ? a.year + " PA " + a.number : a.id)}</td><td>${esc(a.title || "")}</td><td>${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : "")}
-      ${part("Notes", noteRows.length ? ol(noteRows) : "")}
-      ${part("Cited by", cited.length ? `<p class="pd-list">${cited.map(x => esc(label(x))).join("; ")}</p>` : "")}
-      <div class="pd-foot"><div><b>${esc(label(cite))}</b> &middot; Rendered ${esc(when)}</div><div>Legislature of Michigan &middot; legislature.migovt.org/${k ? "constitution" : "mcl"}/#${esc(cite)}</div><div class="pd-sim">This is a simulation. It is not a real legislature, has no legal authority, and is not affiliated with any real government body.</div></div>
+      ${hist.length ? `<div class="pd-hist"><b>History:</b> ${esc(hline)}</div>` : ""}
+      ${noteRows.length ? `<div class="pd-notes"><b>Compiler&rsquo;s notes:</b>${noteRows.map(n => `<div>${esc(n)}</div>`).join("")}</div>` : ""}
+      <div class="pd-sim">This is a simulation. It is not a real legislature, has no legal authority, and is not affiliated with any real government body.</div>
     </div>`;
   }
   /* History, amendments, cited-by and notes, each in its own tab. */
