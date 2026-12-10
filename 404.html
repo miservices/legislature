@@ -1,38 +1,86 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Page Not Found</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Page Not Found | Michigan Legislature</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 <style>
-    body {
-        font-family: "Segoe UI", Arial, sans-serif;
-        background: #061423;
-        color: #ffffff;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        height: 100vh;
-        text-align: center;
-    }
-    a {
-        color: #4da3ff;
-        text-decoration: none;
-        margin-top: 1rem;
-    }
+.nf{position:relative;overflow:hidden;background:linear-gradient(180deg,#0e2145,#091628);color:#fff;padding:54px 0 66px;text-align:center;border-bottom:4px solid var(--gold2)}
+.nf:before{content:"404";position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);font:700 clamp(200px,34vw,420px)/1 var(--head);color:rgba(255,255,255,.045);letter-spacing:.02em;pointer-events:none}
+.nf .w{position:relative}
+.nf small{display:inline-block;font:700 12px var(--ui);letter-spacing:.2em;text-transform:uppercase;color:#e8c777;border:1px solid rgba(232,199,119,.5);border-radius:99px;padding:5px 14px}
+.nf h1{color:#fff;font-size:clamp(34px,5vw,58px);margin:18px 0 12px}
+.nf p{color:#c5d3e8;font-size:18px;max-width:56ch;margin:0 auto}
+.nf code{display:inline-block;margin-top:18px;max-width:100%;overflow-wrap:anywhere;font:500 14px "Courier New",monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 14px;color:#e8c777}
+.nf-go{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.nf-form{display:flex;gap:8px;justify-content:center;margin:30px auto 0;max-width:440px}
+.nf-form input{flex:1;min-width:0;font:500 15.5px var(--ui);padding:12px 16px;border:1px solid transparent;border-radius:12px}
+.nf-form button{font:700 14.5px var(--ui);padding:12px 20px;border-radius:12px;border:1px solid var(--gold2);background:var(--gold2);color:var(--navy);cursor:pointer}
+.nf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.nf-c{display:flex;gap:14px;align-items:center;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px 20px;color:inherit;transition:transform .15s,box-shadow .15s}
+.nf-c:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(16,38,74,.15);text-decoration:none}
+.nf-c i{flex:none;width:44px;height:44px;border-radius:12px;background:var(--navy);color:var(--gold2);display:flex;align-items:center;justify-content:center;font:600 18px var(--head);font-style:normal}
+.nf-c b{display:block;font:600 17px var(--head);color:var(--navy)}.nf-c span{font-size:13px;color:var(--muted)}
+#moving{display:none;margin-top:22px;font-size:15px;color:#e8c777}
 </style>
 </head>
 <body>
-    <h1>404 – Page Not Found</h1>
-    <p>Redirecting to the Michigan Legislature index…</p>
-    <p>If you are not redirected automatically, <a href="/legislature/mcl/">click here</a>.</p>
+<script>window.ACTIVE_NAV = "";</script>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="nf"><div class="w">
+<small>Error 404</small>
+<h1>We can't find that page</h1>
+<p>The address may be mistyped, or the page may have moved when the site was rebuilt.</p>
+<code id="path"></code>
+<div id="moving">This page has a new address. Taking you there&hellip;</div>
+<form class="nf-form" id="jump"><input id="num" inputmode="numeric" placeholder="Jump to a bill number" aria-label="Bill number"><button type="submit">Go</button></form>
+<div class="nf-go"><a class="btn g" href="/">Go to the home page</a><a class="btn o" href="javascript:history.back()">Go back</a></div>
+</div></section>
 
-    <script>
-        // Get the current path
-        const path = window.location.pathname.replace(/^\/legislature\/mcl/, '');
-        // Redirect to index.html and store the path in hash for SPA routing
-        window.location.replace('/legislature/mcl/index.html#' + path);
-    </script>
-</body>
-</html>
+<div class="w pgb" style="padding-top:12px">
+<h2 class="st">Try one of these</h2>
+<div class="nf-grid">
+<a class="nf-c" href="/bills/"><i>B</i><div><b>Bills</b><span>Search and track legislation</span></div></a>
+<a class="nf-c" href="/resolutions/"><i>R</i><div><b>Resolutions</b><span>Track resolutions</span></div></a>
+<a class="nf-c" href="/public-acts/"><i>PA</i><div><b>Public Acts</b><span>Bills signed into law</span></div></a>
+<a class="nf-c" href="/mcl/"><i>§</i><div><b>Compiled Laws</b><span>Browse the statutes</span></div></a>
+<a class="nf-c" href="/constitution/"><i>C</i><div><b>Constitution</b><span>By article and section</span></div></a>
+<a class="nf-c" href="/mac/"><i>AC</i><div><b>Administrative Code</b><span>Rules from state agencies</span></div></a>
+<a class="nf-c" href="/legislators/"><i>L</i><div><b>Legislators</b><span>Meet the members</span></div></a>
+<a class="nf-c" href="/committees/"><i>Cm</i><div><b>Committees</b><span>Rosters and hearings</span></div></a>
+<a class="nf-c" href="/calendar/"><i>Ca</i><div><b>Calendar</b><span>Sessions and hearings</span></div></a>
+<a class="nf-c" href="/journals/"><i>J</i><div><b>Journals</b><span>The official record of sessions</span></div></a>
+<a class="nf-c" href="/resources/"><i>+</i><div><b>Other Resources</b><span>Courts, Governor, audit log</span></div></a>
+</div>
+</div>
+</main>
+<script>
+(function () {
+  var here = location.pathname, shown = here + location.search;
+  document.getElementById("path").textContent = shown;
+
+  /* Old addresses (/legislature/mcl/index.html and the like) now live at the top level: /mcl/ */
+  var known = ["bills", "resolutions", "public-acts", "mcl", "mac", "journals", "calendar", "constitution", "legislators", "committees", "resources", "document", "dashboard", "calendar"];
+  var alias = { legislature: "legislators", laws: "mcl", "compiled-laws": "mcl", "public-act": "public-acts", "administrative-code": "mac", bill: "bills", resolution: "resolutions" };
+  var p = here.toLowerCase().replace(/\/index\.html?$/, "/").replace(/\.html?$/, "/");
+  p = p.replace(/^\/legislature\/(?=.)/, "/");
+  var seg = p.split("/").filter(Boolean), first = seg[0];
+  if (first && alias[first]) { seg[0] = alias[first]; first = seg[0]; }
+  if (first && known.indexOf(first) > -1) {
+    var target = "/" + seg.join("/") + "/", h = /^#[^\/]+$/.test(location.hash) ? location.hash : "";
+    if (target !== here && target !== here + "/") {
+      document.getElementById("moving").style.display = "block";
+      setTimeout(function () { location.replace(target + h); }, 900);
+    }
+  } else if (here === "/legislature" || here === "/legislature/") {
+    document.getElementById("moving").style.display = "block"; setTimeout(function () { location.replace("/legislators/"); }, 900);
+  }
+
+  document.getElementById("jump").addEventListener("submit", function (e) {
+    e.preventDefault(); var n = document.getElementById("num").value.replace(/\D/g, "");
+    location.href = n ? "/bills/#" + n : "/bills/";
+  });
+})();
+</script>
+</body></html>
