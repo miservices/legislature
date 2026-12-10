@@ -43,11 +43,8 @@ const indent = l => { const t = l.trim(); return /^\([a-z]\)/.test(t) ? 1 : /^\(
 const MCLC = "\\d+[A-Za-z]*\\.\\d+[A-Za-z]*";
 const MCL_RE = new RegExp("\\bMCL\\s+" + MCLC + "(?:\\([A-Za-z0-9]+\\))*(?:(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:to|through|and|or)\\s+)" + MCLC + "(?:\\([A-Za-z0-9]+\\))*)*", "g");
 export const linkCites = (html, known) => String(html)
-  .replace(MCL_RE, m => m.replace(new RegExp(MCLC + "(?:\\([A-Za-z0-9]+\\))*", "g"), (c, off) => {
-    const cite = c.replace(/\(.*$/, "");
-    if (known && !known.has(cite)) return c;
-    return `<a class="br-cite" href="/mcl/#${cite}">${c}</a>`;
-  }))
+  .replace(MCL_RE, m => m.replace(new RegExp("(MCL\\s+)?(" + MCLC + ")(?:\\([A-Za-z0-9]+\\))*", "g"), (all, pre, cite) =>
+    known && !known.has(cite) ? all : `<a class="br-cite" href="/mcl/#${cite}">${all}</a>`))
   .replace(/\b(\d{4})\s+PA\s+(\d+)\b/g, (m, y, n) => `<a class="br-cite" href="/public-acts/#${y}-${n}">${m}</a>`)
   .replace(/\bR\s+(\d+\.\d+[a-z]*)\b/g, (m, r) => `<a class="br-cite" href="/mac/#${encodeURIComponent("R " + r)}">${m}</a>`);
 export const lawText = (text, known) => String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `<div style="margin-left:${indent(l) * 25}px;margin-bottom:6px">${linkCites(esc(l), known)}</div>`).join("");
@@ -297,14 +294,14 @@ export async function startLaw({ mode }) {
     const amend = acts.filter(a => isArr(a.amends).map(String).includes(cite)).sort((x, y) => (y.year - x.year) || (Number(y.number) - Number(x.number)));
     const esc2 = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp("(^|[^0-9.])" + esc2(cite) + "(?![0-9]|\\.[0-9])");
     const cited = secList.filter(c => c !== cite && re.test(sections[c].text || ""));
-    const notes = String(s.notes || "").trim();
+    const noteRows = String(s.notes || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean), notes = noteRows.length ? "1" : "";
     const tab = (k, name, n, on) => `<button type="button" data-tab="${k}" class="${on ? "on" : ""}">${name}${n != null ? `<i>${n}</i>` : ""}</button>`;
-    return `<div class="br-tabs" role="tablist">${tab("text", "Text", null, true)}${tab("hist", "History", hist.length)}${tab("amend", "Amendments", amend.length)}${tab("cited", "Cited by", cited.length)}${tab("notes", "Notes", notes ? 1 : 0)}</div>
+    return `<div class="br-tabs" role="tablist">${tab("text", "Text", null, true)}${tab("hist", "History", hist.length)}${tab("amend", "Amendments", amend.length)}${tab("cited", "Cited by", cited.length)}${tab("notes", "Notes", noteRows.length)}</div>
       <div class="br-pane on" data-pane="text"><div class="br-law">${lawText(s.text, new Set(secList)) || '<p style="color:#8793a3">No text is on file for this section.</p>'}</div></div>
       <div class="br-pane" data-pane="hist">${hist.length ? `<table class="br-lst"><thead><tr><th>#</th><th>History</th></tr></thead><tbody>${hist.map((h, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(h)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No history is on file for this section.</div>'}</div>
       <div class="br-pane" data-pane="amend">${amend.length ? `<table class="br-lst"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td style="white-space:nowrap"><a href="/public-acts/#${esc(a.number != null && a.year ? a.year + "-" + a.number : a.id)}">${esc(a.year ? a.year + " PA " + a.number : a.id)}</a></td><td>${esc(a.title || "")}</td><td style="white-space:nowrap">${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No public act has amended this section.</div>'}</div>
       <div class="br-pane" data-pane="cited">${cited.length ? `<table class="br-lst"><thead><tr><th>Section</th><th>Title</th></tr></thead><tbody>${cited.map(c => `<tr><td style="white-space:nowrap"><a href="#${esc(c)}">${esc(label(c))}</a></td><td>${esc(sections[c].title || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No other section refers to this one.</div>'}</div>
-      <div class="br-pane" data-pane="notes">${notes ? `<div class="br-notes">${esc(notes)}</div>` : '<div class="br-none">There are no notes on this section.</div>'}</div>`;
+      <div class="br-pane" data-pane="notes">${noteRows.length ? `<table class="br-lst"><thead><tr><th>#</th><th>Note</th></tr></thead><tbody>${noteRows.map((n, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(n)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">There are no notes on this section.</div>'}</div>`;
   }
   function viewSection(cite) {
     const s = sections[cite];

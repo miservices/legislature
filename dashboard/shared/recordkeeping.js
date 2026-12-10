@@ -599,7 +599,7 @@ export async function mountMcl(ctx, mode = "mcl") {
       { key: "title", label: "Title", req: true, full: !!item },
       { key: "text", label: "Text (indent subsections with (a), (i), 1) …)", type: "textarea", rows: 14, full: true },
       { key: "history", label: "History", type: "textarea", rows: 2, full: true, hint: "Added to automatically when you record an amendment below." },
-      { key: "notes", label: "Notes (shown on the public Notes tab)", type: "textarea", rows: 3, full: true }
+      { key: "notes", label: "Notes (one per line; shown on the public Notes tab)", type: "textarea", rows: 3, full: true }
     ];
     form = buildForm(fields, item || null, await prepare(fields), { seed: { chapter } });
     ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="${item ? "cancelEdit" : "back"}">&larr; Back</button><h2>${item ? "Edit " + esc(secLabel(item)) : "New section"}</h2></div>
