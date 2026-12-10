@@ -44,7 +44,7 @@ export async function overview(ctx) {
   if (sel) { sel.addEventListener("change", show); show(); }
 
   const [events, bills, props] = await Promise.all([
-    safe(() => load("calendarEvents")), admin ? safe(() => load("bills")) : null, admin ? safe(() => load("proposals")) : null
+    safe(() => load("calendarEvents")), safe(() => load("bills")), safe(() => load("proposals"))
   ]);
   const today = todayISO();
   const upcoming = (events || []).filter(e => e.date >= today).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""))).slice(0, 5);
@@ -61,6 +61,25 @@ export async function overview(ctx) {
     out.push(stat(bills.filter(b => b.status === "Awaiting governor").length, "bills awaiting the Governor", BASE + "bills/"));
   }
   document.getElementById("stats").innerHTML = out.join("");
+
+  /* What this person's role can do on each page */
+  const lead = cms.filter(c => ["Chair", "Vice Chair"].includes(c.position)).map(c => c.committee);
+  const tier = admin ? 2 : lead.length ? 1 : 0, V = "View only";
+  const rows = [
+    ["Bill drafter and My proposals", "Write, save and submit your own bills and resolutions", "Write, save and submit your own bills and resolutions", "Write, save and submit your own bills and resolutions"],
+    ["Review proposals", V, V, "Refer proposals to committees or reject them"],
+    ["Committees", V, `Schedule hearings and record committee action for ${lead.join(", ") || "your committees"}`, "Edit rosters, schedule hearings and act on any committee's bills"],
+    ["Sessions", V, V, "Schedule and run floor sessions, record votes and motions"],
+    ["Bills and Resolutions", V, `Record committee action on items in ${lead.join(", ") || "your committees"}`, "Edit them and move them through every step"],
+    ["Constitution, Compiled Laws, MCL placement, Administrative Code, Public Acts", V, V, "Create and edit"],
+    ["Journals and Calendar", V, V, "Create and edit"],
+    ["Audit log", "View only (for everyone)", "View only (for everyone)", "View only (for everyone)"]
+  ];
+  const card = document.createElement("div"); card.className = "card";
+  card.innerHTML = `<h2>What your role can do <span class="badge b-gold" style="margin-left:8px">${esc(admin ? "Speaker's office" : lead.length ? "Committee leadership" : acct.role)}</span></h2>
+    <p class="lead">You can open every page in the dashboard. What you can change on each depends on your role.</p>
+    <table class="tbl"><thead><tr><th>Page</th><th>You can</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r[0])}</b></td><td ${r[tier + 1] === V ? 'class="dim"' : ""}>${esc(r[tier + 1])}</td></tr>`).join("")}</tbody></table>`;
+  ctx.panel.appendChild(card);
 }
 
 
