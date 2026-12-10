@@ -95,7 +95,7 @@ const CSS = `
   .br-printdoc{display:block!important;color:#000;font:12pt/1.45 "Times New Roman",Times,"Liberation Serif",serif}
   .pd-act{font-weight:700;text-transform:uppercase;font-size:12pt;line-height:1.25;margin:0}
   .pd-actno{font-size:12pt;margin:0 0 14pt}
-  .pd-sec{font-weight:700;margin:0 0 10pt;text-align:left}
+  .pd-sec{font-weight:700;margin:0 0 12pt;text-align:center}
   .pd-text{text-align:left}.pd-text div{margin-bottom:8pt!important;orphans:3;widows:3}
   .pd-hist{margin-top:14pt;font-size:11pt}.pd-hist b{font-weight:700}
   .pd-notes{margin-top:10pt;font-size:11pt}.pd-notes b{font-weight:700;font-style:italic}.pd-notes div{margin-bottom:3pt}
@@ -312,11 +312,11 @@ export async function startLaw({ mode }) {
     const through = latest ? `Michigan Compiled Laws\\A Complete Through PA ${latest.number} of ${latest.year}` : "Michigan Compiled Laws";
     const q = x => String(x).replace(/["\\]/g, "");
     const box = "font:9pt 'Times New Roman',serif;color:#000;vertical-align:top;padding-top:8pt;white-space:pre";
-    const foot = `@page{@top-left{content:"${q(actName)}\\A ${q(actNo)}";font:bold 10.5pt 'Times New Roman',serif;color:#000;white-space:pre;vertical-align:bottom;padding-bottom:6pt;text-align:left}@bottom-left{content:"Rendered ${q(when)}";${box};text-align:left}@bottom-center{content:"Page " counter(page) "\\A Courtesy of legislature.migovt.org";${box};text-align:center}@bottom-right{content:"${through.replace(/"/g, "")}";${box};text-align:right}}`;
+    const foot = `@page{@top-center{content:"${q(actName)}\\A ${q(actNo)}";font:bold 15pt 'Times New Roman',serif;color:#000;white-space:pre;vertical-align:bottom;padding-bottom:6pt;text-align:center}@bottom-left{content:"Rendered ${q(when)}";${box};text-align:left}@bottom-center{content:"Page " counter(page) "\\A Courtesy of legislature.migovt.org";${box};text-align:center}@bottom-right{content:"${through.replace(/"/g, "")}";${box};text-align:right}}`;
     const hline = hist.length ? hist.map(h => h.replace(/\.$/, "")).join(";\u2014") + "." : "";
     return `<div class="br-printdoc"><style>${foot}</style>
       <div class="pd-sec">${k ? esc(label(cite)) : esc(cite)} &nbsp;${esc(s.title || "")}</div>
-      <div class="pd-text">${lawText(s.text, new Set(secList)).replace(/ class="br-cite"/g, "") || "<p>No text is on file for this section.</p>"}</div>
+      <div class="pd-text">${lawText(s.text, new Set(secList)).replace(/<a class="br-cite"[^>]*>([^<]*)<\/a>/g, "$1") || "<p>No text is on file for this section.</p>"}</div>
       ${hist.length ? `<div class="pd-hist"><b>History:</b> ${esc(hline)}</div>` : ""}
       ${noteRows.length ? `<div class="pd-notes"><b>Compiler&rsquo;s notes:</b>${noteRows.map(n => `<div>${esc(n)}</div>`).join("")}</div>` : ""}
       <div class="pd-sim">This is a simulation. It is not a real legislature, has no legal authority, and is not affiliated with any real government body.</div>
