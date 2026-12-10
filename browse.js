@@ -86,6 +86,27 @@ const CSS = `
 .br-st.done i{background:var(--navy);border-color:var(--navy);color:#fff}.br-st.done:before,.br-st.cur:before{background:var(--navy)}.br-st.done,.br-st.cur{color:var(--navy)}
 .br-st.cur i{background:var(--gold2);border-color:var(--gold);color:#2b1e00}
 .br-st.fail i{background:#a32d2d;border-color:#a32d2d;color:#fff}.br-st.fail{color:#a32d2d}.br-st.fail:before{background:#a32d2d}.br-st.warn i{background:#d9a21b;border-color:#b8892b;color:#2b1e00}
+.br-printdoc{display:none}
+@page{size:letter;margin:.8in .9in .9in}
+@media print{
+  body :not(.br-printdoc):not(:has(.br-printdoc)):not(.br-printdoc *){display:none!important}
+  html,body{background:#fff!important}
+  .br-lay,.br-card{display:block!important;border:0!important;padding:0!important;margin:0!important;box-shadow:none!important;background:#fff!important;max-width:none!important;width:auto!important}
+  .br-printdoc{display:block!important;color:#000;font:12pt/1.55 "Times New Roman",Times,"Liberation Serif",serif}
+  .pd-head{text-align:center;margin-bottom:14pt}.pd-state{font-size:9.5pt;letter-spacing:.32em;text-transform:uppercase}
+  .pd-name{font-size:21pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:2pt 0 6pt}
+  .pd-rule{border-top:2.2pt solid #000;border-bottom:.7pt solid #000;height:3pt}
+  .pd-book{font-size:10.5pt;letter-spacing:.2em;text-transform:uppercase;margin-top:6pt;font-variant:small-caps}
+  .pd-where{font-size:10.5pt;text-transform:uppercase;letter-spacing:.08em;color:#222;margin:18pt 0 2pt}
+  .pd-cite{font-size:22pt;font-weight:700;line-height:1.15}
+  .pd-cap{font-size:13pt;font-style:italic;margin:3pt 0 14pt;padding-bottom:9pt;border-bottom:.7pt solid #000}
+  .pd-text{text-align:justify;hyphens:auto}.pd-text div{margin-bottom:7pt!important;orphans:3;widows:3}
+  .pd-part{margin-top:18pt;break-inside:avoid}.pd-ph{font-size:10pt;font-weight:700;letter-spacing:.18em;text-transform:uppercase;border-bottom:.7pt solid #000;padding-bottom:2pt;margin-bottom:6pt}
+  .pd-ol{margin:0;padding-left:20pt;font-size:11pt}.pd-ol li{margin-bottom:3pt}.pd-list{font-size:11pt;margin:0}
+  .pd-t{width:100%;border-collapse:collapse;font-size:10.5pt}.pd-t th{text-align:left;border-bottom:.7pt solid #000;padding:2pt 6pt 3pt 0;font-size:9.5pt;letter-spacing:.08em;text-transform:uppercase}.pd-t td{padding:3pt 6pt 3pt 0;border-bottom:.3pt solid #999;vertical-align:top}
+  .pd-foot{margin-top:26pt;border-top:.7pt solid #000;padding-top:5pt;font-size:9pt;text-align:center;color:#222}.pd-sim{margin-top:3pt;font-size:8pt;font-style:italic;color:#444}
+}
+@page{@top-center{content:"MICHIGAN LEGISLATURE";font:8pt "Times New Roman",serif;letter-spacing:.2em;color:#444}@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt "Times New Roman",serif;color:#333}}
 .br-tabs{display:flex;gap:2px;border-bottom:2px solid var(--navy);margin:20px 0 18px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.br-tabs::-webkit-scrollbar{display:none}.br-tabs button{font:600 14.5px inherit;border:0;background:none;padding:10px 16px;cursor:pointer;color:#5d6b80;border-bottom:3px solid transparent;white-space:nowrap}.br-tabs button:hover{color:var(--navy)}.br-tabs button.on{color:var(--navy);border-bottom-color:var(--gold2,#c8a24a)}.br-tabs i{font-style:normal;font-size:12px;background:#e6ebf3;color:#43526b;border-radius:99px;padding:1px 8px;margin-left:6px}
 .br-pane{display:none}.br-pane.on{display:block}.br-lst{width:100%;border-collapse:collapse;font-size:14.5px}.br-lst th{text-align:left;font:700 11px inherit;letter-spacing:.1em;text-transform:uppercase;color:#5d6b80;padding:8px 12px;border-bottom:2px solid #dde3ec}.br-lst td{padding:11px 12px;border-bottom:1px solid #eef1f6;vertical-align:top}.br-lst tr:hover td{background:#f8fafd}.br-none{color:#8793a3;padding:6px 0}.br-notes{white-space:pre-wrap;font-size:15px;line-height:1.65}
 .br-tl{border-left:2px solid var(--navy);margin-left:6px}
@@ -286,6 +307,24 @@ export async function startLaw({ mode }) {
       banner(k ? roman(c) : c, k ? "Article " + roman(c) + " — " + chTitle(c) : chTitle(c), `${plural(list.length, "section")} codified`) +
       (list.length ? `<div class="br-tbl">${list.map(rowHtml).join("")}</div>` : empty("No sections have been codified here yet."));
   }
+  /* The printed copy: a letterhead, the section in book type, then its history, amendments and notes. Hidden on screen. */
+  function printDoc(cite, s, hist, amend, cited, noteRows) {
+    const c = s.chapter, k = isConst(c), when = new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    const part = (title, body) => body ? `<div class="pd-part"><div class="pd-ph">${title}</div>${body}</div>` : "";
+    const ol = a => `<ol class="pd-ol">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    return `<div class="br-printdoc">
+      <div class="pd-head"><div class="pd-state">State of Michigan</div><div class="pd-name">Michigan Legislature</div><div class="pd-rule"></div><div class="pd-book">${k ? "Constitution of Michigan" : "Michigan Compiled Laws"}</div></div>
+      <div class="pd-where">${k ? `Article ${esc(roman(c))}` : `Chapter ${esc(c)}`}${chTitle(c) ? ` &mdash; ${esc(chTitle(c))}` : ""}</div>
+      <div class="pd-cite">${esc(label(cite))}</div>
+      <div class="pd-cap">${esc(s.title || "")}</div>
+      <div class="pd-text">${lawText(s.text, new Set(secList)).replace(/ class="br-cite"/g, "") || "<p>No text is on file for this section.</p>"}</div>
+      ${part("History", hist.length ? ol(hist) : "")}
+      ${part("Amendments", amend.length ? `<table class="pd-t"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td>${esc(a.year ? a.year + " PA " + a.number : a.id)}</td><td>${esc(a.title || "")}</td><td>${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : "")}
+      ${part("Notes", noteRows.length ? ol(noteRows) : "")}
+      ${part("Cited by", cited.length ? `<p class="pd-list">${cited.map(x => esc(label(x))).join("; ")}</p>` : "")}
+      <div class="pd-foot"><div><b>${esc(label(cite))}</b> &middot; Rendered ${esc(when)}</div><div>Legislature of Michigan &middot; legislature.migovt.org/${k ? "constitution" : "mcl"}/#${esc(cite)}</div><div class="pd-sim">This is a simulation. It is not a real legislature, has no legal authority, and is not affiliated with any real government body.</div></div>
+    </div>`;
+  }
   /* History, amendments, cited-by and notes, each in its own tab. */
   const splitHistory = h => String(h || "").split(/\n+/).flatMap(l => l.split(/\.\s+(?=\d{4}\s+PA\b)/)).map(x => x.trim().replace(/\.?$/, ".")).filter(x => x.length > 1);
   const actDate = a => a.effectiveDate ? new Date(a.effectiveDate + "T12:00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "";
@@ -301,7 +340,8 @@ export async function startLaw({ mode }) {
       <div class="br-pane" data-pane="hist">${hist.length ? `<table class="br-lst"><thead><tr><th>#</th><th>History</th></tr></thead><tbody>${hist.map((h, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(h)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No history is on file for this section.</div>'}</div>
       <div class="br-pane" data-pane="amend">${amend.length ? `<table class="br-lst"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td style="white-space:nowrap"><a href="/public-acts/#${esc(a.number != null && a.year ? a.year + "-" + a.number : a.id)}">${esc(a.year ? a.year + " PA " + a.number : a.id)}</a></td><td>${esc(a.title || "")}</td><td style="white-space:nowrap">${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No public act has amended this section.</div>'}</div>
       <div class="br-pane" data-pane="cited">${cited.length ? `<table class="br-lst"><thead><tr><th>Section</th><th>Title</th></tr></thead><tbody>${cited.map(c => `<tr><td style="white-space:nowrap"><a href="#${esc(c)}">${esc(label(c))}</a></td><td>${esc(sections[c].title || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No other section refers to this one.</div>'}</div>
-      <div class="br-pane" data-pane="notes">${noteRows.length ? `<table class="br-lst"><thead><tr><th>#</th><th>Note</th></tr></thead><tbody>${noteRows.map((n, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(n)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">There are no notes on this section.</div>'}</div>`;
+      <div class="br-pane" data-pane="notes">${noteRows.length ? `<table class="br-lst"><thead><tr><th>#</th><th>Note</th></tr></thead><tbody>${noteRows.map((n, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(n)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">There are no notes on this section.</div>'}</div></div>
+      ${printDoc(cite, s, hist, amend, cited, noteRows)}`;
   }
   function viewSection(cite) {
     const s = sections[cite];
