@@ -503,7 +503,7 @@ async function mountWorkflow(ctx, kind) {
       <p class="lead">The Speaker certifies the bill once the Governor signs it. The Public Act number continues from the last one used, and the year is the current year. ${cur.immediateEffect ? "It takes immediate effect." : "It takes effect 14 days after enactment unless you change the date."} This also creates the enrolled act and the current public act text${(cur.docLinks || []).length ? ", and applies any amendments the bill makes to other acts" : ""}.</p>
       ${srcOpts.length ? `<div class="field"><label for="enactSrc">Text that passed</label><select id="enactSrc">${srcOpts.map((o, i) => `<option value="${esc(o.id)}" ${(cur.passedVersion ? o.id === cur.passedVersion : i === srcOpts.length - 1) ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : '<div class="msg info">This bill has no digital text, so only the public act record is created.</div>'}
       <div id="enact" class="grid2">${pa.html}</div>
-      ${mayCertify ? "" : '<div class="msg info">Only the Speaker (or the Deputy Speaker or Speaker Pro Tempore) can certify a signed bill.</div>'}
+      ${mayCertify ? "" : '<div class="msg info">Only the Speaker (or the Speaker Pro Tempore) can certify a signed bill.</div>'}
       <div class="form-actions">${mayCertify ? '<button class="btn btn-primary" data-act="confirmEnact">Certify, file with the Secretary of State &amp; assign the Public Act</button>' : ""}<button class="btn btn-outline" data-act="cancelEnact">Cancel</button></div></div>`;
     pa.init(document.getElementById("enact"));
   }

@@ -147,8 +147,8 @@ export function writeBatch(d) {
 
 /* Roles. Change someone's role by editing accounts/<uid>.role in the Firebase console. Keep ADMIN_ROLES in step with firestore.rules. */
 export const PUBLIC_ROLE = "Public Member";
-export const ROLES = ["Public Member", "Legislator", "Speaker", "Deputy Speaker", "Speaker Pro Tempore", "Clerk of the Legislature"];
-export const ADMIN_ROLES = ["Speaker", "Deputy Speaker", "Speaker Pro Tempore", "Clerk of the Legislature"];
+export const ROLES = ["Public Member", "Legislator", "Speaker", "Speaker Pro Tempore", "Clerk of the Legislature"];
+export const ADMIN_ROLES = ["Speaker", "Speaker Pro Tempore", "Clerk of the Legislature"];
 export const isAdminRole = role => ADMIN_ROLES.includes(role);
 
 /* The four standing committees and two special committees. A bill's `committee` field holds one of these names. */
@@ -511,7 +511,7 @@ const CSS = ":root{--navy:#10264a;--mid:#17335f;--gold:#b8892b;--gold2:#c9a24b;-
 const MIGOVT_LOGIN_URL = "https://migovt.org/login/";
 const SITE_NAME = "Michigan Legislature Dashboard";
 
-/* Every dashboard page. slug = folder under /dashboard/. admin = Speaker, Deputy Speaker, Speaker Pro Tempore, Clerk only.
+/* Every dashboard page. slug = folder under /dashboard/. admin = Speaker, Speaker Pro Tempore, Clerk only.
    coll = the Firestore collection a record-editor page manages. mod = [file, exported function]. */
 export const PAGES = {
   overview:   { slug: "",             label: "Overview",         title: "Dashboard",         group: "Dashboard", sub: "Your account, committee assignments and what is coming up.", mod: ["./drafting.js", "overview"] },
@@ -619,7 +619,7 @@ export async function startDash({ page, render }) {
       <div><div id="panel"></div></div>
     </div>`);
     if (ctx.readOnly) {
-      ctx.panel.insertAdjacentHTML("beforebegin", `<div class="msg info" style="margin-bottom:18px"><b>View only.</b> You can look at everything on this page, but only the Speaker, Deputy Speaker, Speaker Pro Tempore and Clerk of the Legislature can make changes here.${esc(VIEW_NOTE[page] || "").replace(/^/, "")}</div>`);
+      ctx.panel.insertAdjacentHTML("beforebegin", `<div class="msg info" style="margin-bottom:18px"><b>View only.</b> You can look at everything on this page, but only the Speaker, Speaker Pro Tempore and Clerk of the Legislature can make changes here.${esc(VIEW_NOTE[page] || "").replace(/^/, "")}</div>`);
       lockPanel(ctx.panel);
     }
     Promise.resolve(render(ctx)).catch(e => { console.error(e); ctx.panel.innerHTML = '<div class="msg err">Something went wrong loading this page. Reload and try again.</div>'; });

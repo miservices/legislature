@@ -6,7 +6,7 @@
  *
  * Fields on each legislators/{id} document:
  *   name       string   "Legislator 03"
- *   office     string   "Speaker" | "Deputy Speaker" | "Speaker Pro Tempore" | "" (optional)
+ *   office     string   "Speaker" | "Speaker Pro Tempore" | "" (optional)
  *   since      string   "2026-01-01"  (a Firestore timestamp also works)
  *   photo      string   image URL (optional)
  *   bio        string   biography (optional, line breaks are kept)

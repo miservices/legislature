@@ -15,7 +15,7 @@ const safe = async f => { try { return await f(); } catch { return null; } };
 export const majority = n => Math.floor(n / 2) + 1;
 export const twoThirds = n => Math.ceil(n * 2 / 3);
 export const isOpen = e => !/^CANCELLED/i.test(e.title || "");
-export const SPEAKER_ROLES = ["Speaker", "Deputy Speaker", "Speaker Pro Tempore"];
+export const SPEAKER_ROLES = ["Speaker", "Speaker Pro Tempore"];
 
 export async function loadEnv() {
   const [rosters, events, people] = await Promise.all([safe(() => load("committees", true)), safe(() => load("calendarEvents", true)), safe(() => legislatorOptions())]);
