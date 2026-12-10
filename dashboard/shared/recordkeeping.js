@@ -1,7 +1,7 @@
 /* Official record: bills and resolutions (the workflow), public acts, Michigan Compiled Laws, MCL placement,
    the Administrative Code, journals and the calendar. Exports: bills, resolutions, mountRecords, mountMcl, mountCodify. */
 import {
-  db, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, serverTimestamp,
+  db, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter, getDocs, writeBatch, serverTimestamp, AUDIT,
   esc, asList, natCompare, badgeClass, tsDate, COMMITTEES, docEmbed, docVersionLinks, BILL_STATUSES, RES_STATUSES, BASE, SITE,
   todayISO, longDate, addDays, load, invalidate, stamp, dated, appendHistory, syncAmendments, writePublicAct,
   prepare, buildForm, fmt, headerHtml, factsHtml, proseHtml, docsHtml, auditHtml, prepActions, actionBarHtml, pickAction, chipPicker
@@ -519,15 +519,14 @@ async function mountWorkflow(ctx, kind) {
 /* ================================================================
    Michigan Compiled Laws
    ================================================================ */
-const CH_FIELDS = [
-  { key: "cite", label: "Chapter number (or article number)", req: true },
-  { key: "title", label: "Title", req: true, full: true },
-  { key: "kind", label: "Kind", type: "select", options: ["chapter", "constitution"], req: true, default: "chapter" },
-  { key: "article", label: "Article numeral (e.g. IV)", showIf: { key: "kind", in: ["constitution"] } }
+const chFields = K => [
+  { key: "cite", label: K ? "Article numeral (e.g. IV)" : "Chapter number", req: true },
+  { key: "title", label: "Title", req: true, full: true }
 ];
 
-export async function mountMcl(ctx) {
-  const who = ctx.acct.name;
+export const mountConstitution = ctx => mountMcl(ctx, "constitution");
+export async function mountMcl(ctx, mode = "mcl") {
+  const K = mode === "constitution", W = K ? "Article" : "Chapter", who = ctx.acct.name;
   let chapters = [], sections = [], chapter = "", form = null, editing = null, q = "", acts = [];
   const hash = id => history.replaceState(null, "", location.pathname + location.search + (id ? "#" + encodeURIComponent(id) : ""));
 
@@ -537,22 +536,24 @@ export async function mountMcl(ctx) {
     return n.length ? String(Math.max(...n) + 1) : "1";
   };
   const chOf = c => chapters.find(x => x.cite === c);
-  const chLabel = c => { const x = chOf(c); return x ? `${x.kind === "constitution" ? "Article " + (x.article || x.cite) : "Chapter " + x.cite} — ${x.title}` : `Chapter ${c}`; };
+  const chLabel = c => { const x = chOf(c); return x ? `${x.kind === "constitution" ? "Article " + (x.article || x.cite) : "Chapter " + x.cite} — ${x.title}` : `${W} ${c}`; };
+  const secLabel = s => K ? `Art. ${(chOf(s.chapter) || {}).article || s.chapter}, § ${secNum(s.cite)}` : `MCL ${s.cite}`;
 
   async function reload() {
-    chapters = (await load("mclChapters", true)).slice().sort((a, b) => natCompare(a.cite, b.cite));
-    sections = (await load("mclSections", true)).map(s => ({ ...s, chapter: String(s.chapter || String(s.cite).split(".")[0]) })).sort((a, b) => natCompare(a.cite, b.cite));
+    chapters = (await load("mclChapters", true)).filter(c => (c.kind === "constitution") === K).sort((a, b) => natCompare(a.cite, b.cite));
+    const ids = new Set(chapters.map(c => c.cite));
+    sections = (await load("mclSections", true)).map(s => ({ ...s, chapter: String(s.chapter || String(s.cite).split(".")[0]) })).filter(s => ids.has(s.chapter)).sort((a, b) => natCompare(a.cite, b.cite));
   }
 
   /* ---------------------------------------------------------------- browse */
   function browse() {
     editing = null; hash(chapter);
     const ch = chapter && chOf(chapter);
-    ctx.panel.innerHTML = `<div class="card"><div class="bar"><h2>Michigan Compiled Laws</h2>
-        <input id="q" placeholder="Search chapters and sections…" value="${esc(q)}">
-        <button class="btn btn-outline btn-sm" data-act="newChapter">+ Chapter</button>
+    ctx.panel.innerHTML = `<div class="card"><div class="bar"><h2>${K ? "Constitution of Michigan" : "Michigan Compiled Laws"}</h2>
+        <input id="q" placeholder="Search ${K ? "articles" : "chapters"} and sections…" value="${esc(q)}">
+        <button class="btn btn-outline btn-sm" data-act="newChapter">+ ${W}</button>
         <button class="btn btn-gold btn-sm" data-act="newSection">+ Section</button></div>
-      <div class="crumbs"><a data-act="goAll">All chapters</a>${ch ? ` &rsaquo; <b>${esc(chLabel(chapter))}</b> <a data-act="editChapter" class="small">Edit chapter</a>` : ""}</div>
+      <div class="crumbs"><a data-act="goAll">All ${K ? "articles" : "chapters"}</a>${ch ? ` &rsaquo; <b>${esc(chLabel(chapter))}</b> <a data-act="editChapter" class="small">Edit ${W.toLowerCase()}</a>` : ""}</div>
       <div id="list"></div></div>`;
     document.getElementById("q").addEventListener("input", e => { q = e.target.value; drawList(); });
     drawList();
@@ -565,25 +566,25 @@ export async function mountMcl(ctx) {
       el.innerHTML = (cm.length ? `<div class="section-head">Chapters</div>${chTable(cm)}` : "") + (sm.length ? `<div class="section-head">Sections</div>${secTable(sm)}` : "") || '<div class="empty-state" style="padding:1rem 0">Nothing matched.</div>';
     } else if (chapter) {
       const sm = sections.filter(s => s.chapter === chapter);
-      el.innerHTML = sm.length ? secTable(sm) : '<div class="empty-state" style="padding:1rem 0">No sections in this chapter yet. Use “+ Section”.</div>';
+      el.innerHTML = sm.length ? secTable(sm) : '<div class="empty-state" style="padding:1rem 0">No sections here yet. Use “+ Section”.</div>';
     } else {
-      el.innerHTML = chapters.length ? chTable(chapters) : '<div class="empty-state" style="padding:1rem 0">No chapters yet. Use “+ Chapter”.</div>';
+      el.innerHTML = chapters.length ? chTable(chapters) : '<div class="empty-state" style="padding:1rem 0">No ${K ? "articles" : "chapters"} yet. Use “+ ${W}”.</div>';
     }
   }
-  const chTable = list => `<table class="tbl click"><thead><tr><th>Chapter</th><th>Title</th><th>Sections</th></tr></thead><tbody>${list.map(c =>
+  const chTable = list => `<table class="tbl click"><thead><tr><th>${W}</th><th>Title</th><th>Sections</th></tr></thead><tbody>${list.map(c =>
     `<tr data-act="openChapter" data-c="${esc(c.cite)}"><td>${esc(c.kind === "constitution" ? "Art. " + (c.article || c.cite) : c.cite)}</td><td>${esc(c.title)}</td><td>${sections.filter(s => s.chapter === c.cite).length}</td></tr>`).join("")}</tbody></table>`;
   const secTable = list => `<table class="tbl click"><thead><tr><th>Section</th><th>Title</th></tr></thead><tbody>${list.map(s =>
-    `<tr data-act="editSection" data-id="${esc(s._id)}"><td class="mono">${esc(s.cite)}</td><td>${esc(s.title)}</td></tr>`).join("")}</tbody></table>`;
+    `<tr data-act="editSection" data-id="${esc(s._id)}"><td class="mono">${esc(K ? secLabel(s) : s.cite)}</td><td>${esc(s.title)}</td></tr>`).join("")}</tbody></table>`;
 
   /* ---------------------------------------------------------------- chapter form */
   async function chapterForm(item) {
     editing = { type: "chapter", id: item ? item._id : null };
-    form = buildForm(CH_FIELDS, item, await prepare(CH_FIELDS), { lockKey: "cite" });
+    const CHF = chFields(K); form = buildForm(CHF, item, await prepare(CHF), { lockKey: "cite" });
     const n = item ? sections.filter(s => s.chapter === item.cite).length : 0;
-    ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; Back</button><h2>${item ? "Edit" : "New"} chapter</h2></div>
+    ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; Back</button><h2>${item ? "Edit" : "New"} ${W.toLowerCase()}</h2></div>
       <div id="f" class="grid2">${form.html}</div>
       <div class="form-actions"><button class="btn btn-primary" data-act="saveChapter">Save</button>
-        ${item ? `<button class="btn btn-danger" data-act="deleteChapter" style="margin-left:auto" ${n ? "disabled title='Remove its sections first'" : ""}>Delete chapter</button>` : ""}</div></div>`;
+        ${item ? `<button class="btn btn-danger" data-act="deleteChapter" style="margin-left:auto" ${n ? "disabled title='Remove its sections first'" : ""}>Delete ${W.toLowerCase()}</button>` : ""}</div></div>`;
     form.init(document.getElementById("f"));
   }
 
@@ -592,15 +593,15 @@ export async function mountMcl(ctx) {
     editing = { type: "section", id: item ? item._id : null, item };
     const fields = [
       ...(item ? [] : [
-        { key: "chapter", label: "Chapter", type: "refs", single: true, from: "mclChapters", req: true, option: c => ({ value: c.cite, label: chLabel(c.cite) }), full: true, placeholder: "Pick a chapter…" },
-        { key: "num", label: "Section number", req: true, default: () => nextSec(chapter), hint: "Filled in with the next free number in the chapter." }
+        { key: "chapter", label: W, type: "refs", single: true, from: "mclChapters", req: true, option: c => (c.kind === "constitution") === K ? { value: c.cite, label: chLabel(c.cite) } : null, full: true, placeholder: `Pick ${K ? "an article" : "a chapter"}…` },
+        { key: "num", label: "Section number", req: true, default: () => nextSec(chapter), hint: "Filled in with the next free number." }
       ]),
       { key: "title", label: "Title", req: true, full: !!item },
       { key: "text", label: "Text (indent subsections with (a), (i), 1) …)", type: "textarea", rows: 14, full: true },
       { key: "history", label: "History", type: "textarea", rows: 2, full: true, hint: "Added to automatically when you record an amendment below." }
     ];
     form = buildForm(fields, item || null, await prepare(fields), { seed: { chapter } });
-    ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="${item ? "cancelEdit" : "back"}">&larr; Back</button><h2>${item ? "Edit MCL " + esc(item.cite) : "New section"}</h2></div>
+    ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="${item ? "cancelEdit" : "back"}">&larr; Back</button><h2>${item ? "Edit " + esc(secLabel(item)) : "New section"}</h2></div>
       <div id="f" class="grid2">${form.html}</div>
       <div class="form-actions"><button class="btn btn-primary" data-act="saveSection">Save</button><button class="btn btn-outline" data-act="${item ? "cancelEdit" : "back"}">Cancel</button></div></div>`;
     form.init(document.getElementById("f"));
@@ -613,13 +614,13 @@ export async function mountMcl(ctx) {
     const by = allActs.filter(a => asList(a.amends).includes(item.cite)).sort((a, b) => b.number - a.number);
     acts = await prepActions([
       { label: "Edit", kind: "primary", edit: true },
-      { label: "Record amendment", amend: true, input: { type: "select", from: "publicActs", label: "by public act…", required: true, option: a => asList(a.amends).includes(item.cite) ? null : { value: a._id, label: `${a.year} PA ${a.number} — ${a.title}` } } },
-      { label: "Delete", kind: "danger", del: true, confirm: `Delete MCL ${item.cite} permanently?` }
+      ...(K ? [] : [{ label: "Record amendment", amend: true, input: { type: "select", from: "publicActs", label: "by public act…", required: true, option: a => asList(a.amends).includes(item.cite) ? null : { value: a._id, label: `${a.year} PA ${a.number} — ${a.title}` } } }]),
+      { label: "Delete", kind: "danger", del: true, confirm: `Delete ${secLabel(item)} permanently?` }
     ]);
-    ctx.panel.innerHTML = `<div class="card hdr">${headerHtml({ back: chLabel(item.chapter), publicHref: `mcl/#${item.cite}`, kind: `MCL ${item.cite}`, title: item.title, sub: esc(chLabel(item.chapter)) })}${actionBarHtml(acts)}</div>
+    ctx.panel.innerHTML = `<div class="card hdr">${headerHtml({ back: chLabel(item.chapter), publicHref: `${K ? "constitution" : "mcl"}/#${item.cite}`, kind: secLabel(item), title: item.title, sub: esc(chLabel(item.chapter)) })}${actionBarHtml(acts)}</div>
       <div class="card"><div class="sec"><h3 class="sub">Text</h3><div class="prose-box pre law">${item.text ? esc(item.text) : "<i>No text yet.</i>"}</div></div>
         ${item.history ? `<div class="sec"><h3 class="sub">History</h3><div class="prose-box">${esc(item.history)}</div></div>` : ""}
-        <div class="sec"><h3 class="sub">Amended by</h3>${by.length ? `<ul class="plain">${by.map(a => `<li><a href="${SITE}public-acts/#${esc(a.number)}">${esc(a.year)} PA ${esc(a.number)}</a> — ${esc(a.title)}</li>`).join("")}</ul>` : '<p class="lead" style="margin:0">No public acts amend this section yet.</p>'}</div></div>
+        ${K ? "" : `<div class="sec"><h3 class="sub">Amended by</h3>${by.length ? `<ul class="plain">${by.map(a => `<li><a href="${SITE}public-acts/#${esc(a.number)}">${esc(a.year)} PA ${esc(a.number)}</a> — ${esc(a.title)}</li>`).join("")}</ul>` : '<p class="lead" style="margin:0">No public acts amend this section yet.</p>'}</div>`}</div>
       <div class="card foot">${auditHtml(item)}</div>`;
   }
 
@@ -639,22 +640,23 @@ export async function mountMcl(ctx) {
       const { data, errs } = form.collect(document.getElementById("f"));
       if (errs.length) { b.disabled = false; return ctx.flash(errs[0], "err"); }
       const id = editing.id || String(data.cite).trim().replace(/\//g, "-");
-      if (!editing.id && chOf(data.cite)) { b.disabled = false; return ctx.flash("That chapter already exists.", "err"); }
-      const batch = writeBatch(db); batch.set(doc(db, "mclChapters", id), { ...data, ...stamp(who) }); await batch.commit();
-      invalidate("mclChapters"); await reload(); chapter = data.cite; browse(); ctx.flash("Chapter saved.");
+      if (!editing.id && chOf(data.cite)) { b.disabled = false; return ctx.flash(`That ${W.toLowerCase()} already exists.`, "err"); }
+      const rec = { cite: data.cite, title: data.title, kind: K ? "constitution" : "chapter", ...(K ? { article: String(data.cite) } : {}) };
+      const batch = writeBatch(db); batch.set(doc(db, "mclChapters", id), { ...rec, ...stamp(who) }); await batch.commit();
+      invalidate("mclChapters"); await reload(); chapter = data.cite; browse(); ctx.flash(`${W} saved.`);
     }),
     deleteChapter: guard(async () => {
-      if (!confirm("Delete this chapter?")) return;
-      await deleteDoc(doc(db, "mclChapters", editing.id)); invalidate("mclChapters"); await reload(); chapter = ""; browse(); ctx.flash("Chapter deleted.");
+      if (!confirm(`Delete this ${W.toLowerCase()}?`)) return;
+      await deleteDoc(doc(db, "mclChapters", editing.id)); invalidate("mclChapters"); await reload(); chapter = ""; browse(); ctx.flash(`${W} deleted.`);
     }),
     saveSection: guard(async b => {
       const { data, errs } = form.collect(document.getElementById("f"));
       if (errs.length) { b.disabled = false; return ctx.flash(errs[0], "err"); }
       const cite = editing.item ? editing.item.cite : `${data.chapter}.${String(data.num).trim()}`;
-      if (!editing.item && sections.some(s => s.cite === cite)) { b.disabled = false; return ctx.flash(`MCL ${cite} already exists.`, "err"); }
+      if (!editing.item && sections.some(s => s.cite === cite)) { b.disabled = false; return ctx.flash(`${K ? "That section" : "MCL " + cite} already exists.`, "err"); }
       const rec = { cite, chapter: editing.item ? editing.item.chapter : String(data.chapter), title: data.title, text: data.text, history: data.history };
       const batch = writeBatch(db); batch.set(doc(db, "mclSections", cite.replace(/\//g, "-")), { ...rec, ...stamp(who) }); await batch.commit();
-      invalidate("mclSections"); await reload(); await sectionView(sections.find(x => x.cite === cite)); ctx.flash(`MCL ${cite} saved.`);
+      invalidate("mclSections"); await reload(); await sectionView(sections.find(x => x.cite === cite)); ctx.flash("Section saved.");
     }),
     runAct: guard(async btn => {
       const p = pickAction(ctx, acts, btn); if (!p) { btn.disabled = false; return; }
@@ -819,4 +821,98 @@ export async function mountCodify(ctx) {
   await reload();
   const h = decodeURIComponent(location.hash.slice(1)), b0 = h && bills.find(x => x._id === h);
   if (b0 && ["Awaiting governor", "Enacted"].includes(b0.status)) await open(b0); else list();
+}
+
+/* ================================================================
+   Audit log: every change, sign-in, sign-out, page visit and blocked attempt, newest first
+   ================================================================ */
+const AU_CSS = `
+.au-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.au-stat{background:#fff;border:1px solid var(--rule);border-top:3px solid var(--gold2);border-radius:14px;padding:14px 18px}.au-stat b{display:block;font:600 28px/1 "Source Serif 4",serif;color:var(--navy)}.au-stat span{font-size:12.5px;color:var(--mut)}
+.au-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.au-tools input,.au-tools select{font:inherit;font-size:13.5px;padding:8px 12px;border:1px solid #b4bfd0;border-radius:99px;background:#fff;color:var(--ink)}
+.au-tools input[type=search]{flex:1;min-width:220px}
+.au-tools label{font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.au-t{width:100%;border-collapse:collapse;font-size:13.5px}
+.au-t th{font:700 10.5px "Public Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:2px solid #dde3ec;position:sticky;top:0;background:#fff}
+.au-t td{padding:9px 10px;border-bottom:1px solid #edf0f5;vertical-align:top}
+.au-t tr.r{cursor:pointer}.au-t tr.r:hover td{background:#f6f8fc}
+.au-t .tm{white-space:nowrap;color:var(--ink)}.au-t .tm small{display:block;color:var(--mut)}
+.au-t .who small{display:block;color:var(--mut)}
+.au-d td{background:#f7f9fc;padding:14px 18px 16px}
+.au-d table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}.au-d th{font:700 10px "Public Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:left;padding:4px 8px}
+.au-d td.f{font-weight:700;color:var(--navy);width:150px}.au-d td.o{background:#fdf0f0;color:#8c2222;white-space:pre-wrap;word-break:break-word}.au-d td.n{background:#eaf6ef;color:#17583a;white-space:pre-wrap;word-break:break-word}
+.au-d td{padding:6px 8px;border-bottom:1px solid #e3e8f0;background:transparent}
+.au-meta{font-size:12px;color:var(--mut);display:flex;gap:16px;flex-wrap:wrap}
+`;
+export async function mountAudit(ctx) {
+  if (!document.getElementById("au-css")) { const s = document.createElement("style"); s.id = "au-css"; s.textContent = AU_CSS; document.head.appendChild(s); }
+  const PAGE = 500;
+  let rows = [], last = null, done = false, shown = 100, open = new Set();
+  const F = { q: "", who: "", action: "", coll: "", from: "", to: "", views: true };
+  const AB = { create: "b-green", update: "b-navy", delete: "b-red", denied: "b-red", view: "b-gray", "sign-in": "b-gold", "sign-out": "b-gold" };
+  const link = r => { const m = { bills: "bills", resolutions: "resolutions", publicActs: "public-acts", journals: "journals" }[r.coll]; return m && r.action !== "delete" ? `<a class="dlink" href="${SITE}${m}/#${esc(r.docId)}" target="_blank" rel="noopener">${esc(r.coll)}/${esc(r.docId)}</a>` : r.coll ? `<span class="mono">${esc(r.coll)}/${esc(r.docId)}</span>` : ""; };
+  const when = d => d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  const clock = d => d ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+
+  async function more() {
+    const snap = await getDocs(last ? query(collection(db, AUDIT), orderBy("at", "desc"), startAfter(last), limit(PAGE)) : query(collection(db, AUDIT), orderBy("at", "desc"), limit(PAGE)));
+    snap.docs.forEach(d => rows.push({ _id: d.id, ...d.data(), _at: tsDate(d.data().at) || (d.data().at ? new Date(d.data().at) : null) }));
+    last = snap.docs[snap.docs.length - 1] || last; if (snap.docs.length < PAGE) done = true;
+  }
+  const view = () => {
+    const q = F.q.toLowerCase().trim(), from = F.from ? new Date(F.from + "T00:00:00") : null, to = F.to ? new Date(F.to + "T23:59:59") : null;
+    return rows.filter(r => (F.views || r.action !== "view") && (!F.who || r.name === F.who) && (!F.action || r.action === F.action) && (!F.coll || r.coll === F.coll)
+      && (!from || (r._at && r._at >= from)) && (!to || (r._at && r._at <= to))
+      && (!q || [r.summary, r.name, r.role, r.coll, r.docId, r.page, r.label, ...(r.changes || []).flatMap(c => [c.field, c.from, c.to])].join(" ").toLowerCase().includes(q)));
+  };
+  function shell() {
+    const day = Date.now() - 864e5;
+    ctx.panel.innerHTML = `<div class="au-stats">
+        <div class="au-stat"><b>${rows.length}${done ? "" : "+"}</b><span>Entries loaded</span></div>
+        <div class="au-stat"><b>${new Set(rows.map(r => r.name)).size}</b><span>People</span></div>
+        <div class="au-stat"><b>${rows.filter(r => r._at && +r._at > day && r.action !== "view").length}</b><span>Changes in the last 24 hours</span></div>
+        <div class="au-stat"><b>${rows.filter(r => r.action === "denied").length}</b><span>Blocked attempts</span></div></div>
+      <div class="card"><div class="au-tools">
+        <input id="auq" type="search" placeholder="Search who, what, record or value…" value="${esc(F.q)}">
+        <select id="auw"><option value="">Everyone</option>${[...new Set(rows.map(r => r.name))].filter(Boolean).sort().map(n => `<option ${n === F.who ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+        <select id="aua"><option value="">All actions</option>${["create", "update", "delete", "denied", "sign-in", "sign-out", "view"].map(a => `<option ${a === F.action ? "selected" : ""}>${a}</option>`).join("")}</select>
+        <select id="auc"><option value="">All records</option>${[...new Set(rows.map(r => r.coll))].filter(Boolean).sort().map(c => `<option ${c === F.coll ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <label>From <input id="auf" type="date" value="${F.from}"></label><label>To <input id="aut" type="date" value="${F.to}"></label>
+        <label><input id="auv" type="checkbox" ${F.views ? "checked" : ""}> Show page visits</label>
+        <button class="btn btn-outline btn-sm" data-act="csv">Export CSV</button></div>
+      <div id="auBody"></div></div>`;
+    body();
+  }
+  function body() {
+    const list = view(), el = document.getElementById("auBody"); if (!el) return;
+    if (!list.length) { el.innerHTML = `<div class="empty-state">${rows.length ? "Nothing matches those filters." : "Nothing has been logged yet."}</div>${done ? "" : '<div style="text-align:center"><button class="btn btn-outline btn-sm" data-act="older">Load older entries</button></div>'}`; return; }
+    el.innerHTML = `<div style="overflow-x:auto"><table class="au-t"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>What happened</th><th>Record</th></tr></thead><tbody>${list.slice(0, shown).map(r => {
+      const ch = r.changes || [], isOpen = open.has(r._id);
+      return `<tr class="r" data-act="toggle" data-id="${esc(r._id)}"><td class="tm">${esc(when(r._at))}<small>${esc(clock(r._at))}</small></td><td class="who"><b>${esc(r.name || "")}</b><small>${esc(r.role || "")}</small></td>
+        <td><span class="badge ${AB[r.action] || "b-gray"}">${esc(r.action)}</span></td><td>${esc(r.summary || "")}${ch.length ? ` <span class="small">(${ch.length} field${ch.length === 1 ? "" : "s"})</span>` : ""}</td><td>${link(r)}</td></tr>
+        ${isOpen ? `<tr class="au-d"><td colspan="5">${ch.length ? `<table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${ch.map(c => `<tr><td class="f">${esc(c.field)}</td><td class="o">${esc(c.from) || "<i>empty</i>"}</td><td class="n">${r.action === "delete" ? "<i>deleted</i>" : esc(c.to) || "<i>empty</i>"}</td></tr>`).join("")}</tbody></table>` : ""}
+          <div class="au-meta"><span>Page: ${esc(r.page || "—")}</span><span>Path: <span class="mono">${esc(r.path || "—")}</span></span><span>Session: <span class="mono">${esc(r.session || "—")}</span></span>${r.group ? `<span>Batch: <span class="mono">${esc(r.group)}</span></span>` : ""}<span>User ID: <span class="mono">${esc(r.uid || "")}</span></span></div></td></tr>` : ""}`;
+    }).join("")}</tbody></table></div>
+      <div style="text-align:center;margin-top:14px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><span class="small" style="align-self:center">Showing ${Math.min(shown, list.length)} of ${list.length}</span>
+        ${list.length > shown ? '<button class="btn btn-outline btn-sm" data-act="showMore">Show more</button>' : ""}${done ? "" : '<button class="btn btn-outline btn-sm" data-act="older">Load older entries</button>'}</div>`;
+  }
+  const csv = () => {
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, lines = [["When", "Who", "Role", "Action", "Record", "Summary", "Page", "Changes"].map(q).join(",")];
+    view().forEach(r => lines.push([r._at ? r._at.toISOString() : "", r.name, r.role, r.action, r.path, r.summary, r.page, (r.changes || []).map(c => `${c.field}: ${c.from} -> ${c.to}`).join(" | ")].map(q).join(",")));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" })); a.download = "audit-log.csv"; a.click();
+  };
+  ctx.panel.addEventListener("input", e => {
+    const m = { auq: "q", auw: "who", aua: "action", auc: "coll", auf: "from", aut: "to" }[e.target.id];
+    if (m) { F[m] = e.target.value; shown = 100; body(); } else if (e.target.id === "auv") { F.views = e.target.checked; body(); }
+  });
+  ctx.on({
+    toggle(b) { const id = b.dataset.id; open.has(id) ? open.delete(id) : open.add(id); body(); },
+    showMore() { shown += 100; body(); },
+    async older(b) { b.disabled = true; try { await more(); shell(); } catch (e) { b.disabled = false; ctx.flash("Couldn't load: " + e.message, "err"); } },
+    csv
+  });
+  ctx.panel.innerHTML = '<div class="card"><div class="skel" style="height:14px;width:50%"></div></div>';
+  try { await more(); } catch (e) { console.error(e); ctx.panel.innerHTML = '<div class="msg err">The audit log couldn\'t be loaded. Publish the latest firestore.rules and try again.</div>'; return; }
+  shell();
 }

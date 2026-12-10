@@ -478,100 +478,248 @@ function floorHandlers(api) {
 }
 
 /* ================================================================ Committees page */
+const CX_CSS = `
+.cx-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.cx-stat{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:16px 20px;display:flex;gap:14px;align-items:center}
+.cx-stat i{flex:none;width:42px;height:42px;border-radius:12px;background:var(--goldl);color:#6b4e00;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:20px}
+.cx-stat b{display:block;font:600 28px/1 "Source Serif 4",serif;color:var(--navy)}.cx-stat span{font-size:12.5px;color:var(--mut)}
+.cx-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.cx-tools input{flex:1;min-width:220px;font:inherit;font-size:14px;padding:10px 16px;border:1px solid #b4bfd0;border-radius:99px;background:#fff}
+.cx-tools input:focus{outline:0;border-color:var(--navy);box-shadow:0 0 0 3px rgba(16,38,74,.14)}
+.cx-tools .chips{margin:0}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.cx-card{position:relative;display:flex;flex-direction:column;gap:12px;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:20px 22px 18px;cursor:pointer;color:inherit;overflow:hidden;transition:box-shadow .15s,transform .15s,border-color .15s}
+.cx-card:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--navy)}
+.cx-card.sp:before{background:var(--gold2)}
+.cx-card:hover{box-shadow:0 12px 28px rgba(16,38,74,.14);transform:translateY(-2px);border-color:var(--navy);text-decoration:none}
+.cx-card.mine{background:linear-gradient(180deg,#fffdf6,#fff 60%)}
+.cx-kind{font:700 10.5px "Public Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#6b4e00}
+.cx-name{font:600 20px/1.25 "Source Serif 4",Georgia,serif;color:var(--navy);margin:2px 0 0}
+.cx-ppl{display:grid;gap:8px}
+.cx-p{display:flex;gap:10px;align-items:center;font-size:13.5px}
+.cx-p small{display:block;font:700 10px "Public Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);line-height:1.2}
+.cx-p b{font-weight:600;color:var(--ink)}
+.cx-av{flex:none;width:34px;height:34px;border-radius:50%;background:var(--navy);color:var(--gold2);display:flex;align-items:center;justify-content:center;font:600 12.5px "Source Serif 4",serif;border:2px solid #e8d9a7}
+.cx-av.vc{background:#e4ebf6;color:var(--navy);border-color:#c5d3e8}.cx-av.none{background:#f1f4f9;color:#9aa7ba;border:2px dashed #c3ccd8}
+.cx-av.lg{width:54px;height:54px;font-size:18px}
+.cx-pills{display:flex;gap:6px;flex-wrap:wrap}
+.cx-pill{font:600 12px "Public Sans",sans-serif;padding:4px 11px;border-radius:99px;background:#eef2f8;color:#34465f}
+.cx-pill.am{background:#fbefcf;color:#6d4b00}.cx-pill.gr{background:#dcf1e5;color:#17583a}.cx-pill.go{background:var(--goldl);color:#6b4e00}
+.cx-foot{margin-top:auto;padding-top:12px;border-top:1px solid #edf0f5;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cx-hero{background:linear-gradient(135deg,#0e2145,#091628);border-radius:20px;padding:24px 28px;color:#fff;margin-bottom:18px;border-bottom:4px solid var(--gold2)}
+.cx-hero .back{background:rgba(255,255,255,.1);color:#dbe6f7;border:1px solid rgba(255,255,255,.25);font:600 13px "Public Sans",sans-serif;border-radius:99px;padding:6px 14px;cursor:pointer}
+.cx-hero .back:hover{background:rgba(255,255,255,.2)}
+.cx-hero h2{color:#fff;font:600 30px/1.2 "Source Serif 4",serif;margin:14px 0 4px;padding:0;border:0}
+.cx-hero .kind{font:700 11px "Public Sans",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#e8c777}
+.cx-lead{display:flex;gap:28px;flex-wrap:wrap;margin-top:18px}
+.cx-lead .cx-p{color:#dbe6f7}.cx-lead .cx-p small{color:#9fb3d3}.cx-lead .cx-p b{color:#fff;font-size:15px}
+.cx-lead .cx-av{border-color:#e8c777}.cx-lead .cx-av.vc{background:#1d3a6b;color:#e8c777;border-color:#4c6ea8}.cx-lead .cx-av.none{background:rgba(255,255,255,.06);color:#9fb3d3;border-color:rgba(255,255,255,.3)}
+.cx-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:20px}
+.cx-tile{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:12px 16px}
+.cx-tile b{display:block;font:600 26px/1 "Source Serif 4",serif;color:#fff}.cx-tile span{font-size:12px;color:#b9c9e3}
+.cx-next{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px;padding:14px 18px;border-radius:14px;background:rgba(232,199,119,.14);border:1px solid rgba(232,199,119,.4)}
+.cx-next b{color:#fff}.cx-next span{color:#d3deef;font-size:13.5px}.cx-next .grow{flex:1;min-width:180px}
+.cx-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}@media(max-width:860px){.cx-cols{grid-template-columns:1fr}}
+.cx-sec{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:18px 22px}
+.cx-sec h3{font:700 11.5px "Public Sans",sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--navy);margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid #e3e8f0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cx-row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f2f6;font-size:14px}.cx-row:last-child{border-bottom:0}
+.cx-row .t{flex:1;min-width:0}.cx-row .t b{display:block;color:var(--navy)}.cx-row .t small{color:var(--mut)}
+.cx-date{flex:none;width:54px;text-align:center;border-radius:12px;background:var(--navy);color:#fff;padding:6px 0}
+.cx-date small{display:block;font:700 10px "Public Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#e8c777}.cx-date b{font:600 22px/1.1 "Source Serif 4",serif}
+.cx-date.past{background:#8793a3}.cx-date.past small{color:#e3e8f0}
+.cx-bill{border:1px solid var(--rule);border-left:4px solid var(--navy);border-radius:14px;background:#fff;padding:16px 20px;margin-bottom:14px}
+.cx-bill.tb{border-left-color:var(--gold2)}
+.cx-bill h4{font:600 17px/1.35 "Source Serif 4",serif;color:var(--navy);margin:8px 0 3px}
+.cx-btop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cx-btop .grow{flex:1}
+.cx-hear{display:flex;gap:16px;border:1px solid var(--rule);border-radius:16px;background:#fff;padding:16px 20px;margin-bottom:12px}
+.cx-hear .body{flex:1;min-width:0}.cx-hear h4{font:600 16px "Source Serif 4",serif;color:var(--navy);margin:0 0 3px}
+.cx-agenda{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px}.cx-agenda li{padding:5px 0;border-top:1px dashed #dde3ec}
+.cx-mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.cx-m{display:flex;gap:12px;align-items:center;border:1px solid var(--rule);border-radius:14px;background:#fff;padding:12px 16px}
+.cx-m.lead{background:#fffbef;border-color:#ecd9a0}.cx-m b{display:block;color:var(--navy)}.cx-m small{color:var(--mut)}
+.cx-sh{font:700 11px "Public Sans",sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--navy);margin:22px 0 10px;display:flex;align-items:center;gap:10px}.cx-sh:first-child{margin-top:0}.cx-sh:after{content:"";flex:1;height:1px;background:#dde3ec}
+.cx-form{background:#f7f9fc;border:1px solid #dde3ec;border-radius:16px;padding:20px 22px;margin-bottom:18px}
+.cx-form h3{margin:0 0 4px;font-size:18px}
+`;
+function cxStyles() { if (document.getElementById("cx-css")) return; const s = document.createElement("style"); s.id = "cx-css"; s.textContent = CX_CSS; document.head.appendChild(s); }
+const initials = n => String(n || "?").replace(/^(Rep\.|Representative|Hon\.|Sen\.)\s+/i, "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?";
+const clock = t => { const m = String(t || "").match(/^(\d{1,2}):(\d{2})/); if (!m) return t || ""; const h = +m[1]; return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`; };
+const dayParts = iso => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return isNaN(d) ? { m: "", d: "" } : { m: d.toLocaleDateString("en-US", { month: "short" }), d: d.getDate() }; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const IN_COM = ["In committee", "Tabled"];
+
 export async function mountCommittees(ctx) {
+  cxStyles();
   const me = ctx.acct.name, admin = ctx.isAdmin;
-  let env, bills = [], cur = "", tab = "bills", memberPick = null, billPick = null;
-  const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + encodeURIComponent(id) : ""));
-  const reload = async () => { [env, bills] = await Promise.all([loadEnv(), load("bills", true)]); };
+  let env, items = [], cur = "", tab = "overview", memberPick = null, billPick = null, editing = null, editRoster = false;
+  const F = { q: "", kind: "all", bills: "all" };
+  const urlOf = () => location.pathname + (cur ? "#" + encodeURIComponent(cur) + (tab !== "overview" ? "|" + tab : "") : "");
+  const sync = () => history.replaceState(null, "", urlOf());
+  const reload = async () => {
+    const [e, b, r] = await Promise.all([loadEnv(), load("bills", true), safe(() => load("resolutions", true))]);
+    env = e; items = [...b.map(x => ({ ...x, _coll: "bills", _word: "Bill" })), ...(r || []).map(x => ({ ...x, _coll: "resolutions", _word: "Resolution" }))];
+  };
   const names = () => [...new Set([...COMMITTEES, ...env.rosters.map(c => c.name)])];
-  const inCom = n => bills.filter(b => b.committee === n && ["In committee", "Tabled"].includes(b.status)).sort((a, b) => a.number - b.number);
+  const special = n => SPECIAL_COMMITTEES.includes(n);
+  const mems = n => rosterOf(env, n).members || [];
+  const head = (n, p) => mems(n).find(m => m.position === p);
   const pos = n => positionOf(env, n, me);
   const manage = n => admin || ["Chair", "Vice Chair"].includes(pos(n));
-  const head = (n, p) => (rosterOf(env, n).members || []).find(m => m.position === p);
-  const nextHearing = n => env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && e.committee === n && isOpen(e) && e.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const inCom = n => items.filter(b => b.committee === n && IN_COM.includes(b.status)).sort((a, b) => (a._coll === b._coll ? 0 : a._coll === "bills" ? -1 : 1) || a.number - b.number);
+  const reported = n => items.filter(b => b.committee === n && !IN_COM.includes(b.status) && b.status !== "Introduced").sort((a, b) => b.number - a.number);
+  const hearings = n => env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && e.committee === n && isOpen(e));
+  const upcoming = n => hearings(n).filter(e => e.date >= todayISO()).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+  const past = n => hearings(n).filter(e => e.date < todayISO()).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
+  const scheduledNums = n => new Set(upcoming(n).flatMap(h => asList(h.bills).map(String)));
+  const unscheduled = n => { const s = scheduledNums(n); return inCom(n).filter(b => b._coll === "bills" && b.status === "In committee" && !s.has(String(b.number))); };
+  const hearingFor = (n, num) => upcoming(n).find(h => asList(h.bills).map(String).includes(String(num)));
+  const alsoOn = (n, who) => names().filter(c => c !== n && mems(c).some(m => m.name === who));
+  const av = (m, cls = "") => `<span class="cx-av ${m ? cls : "none"}">${m ? esc(initials(m.name)) : "?"}</span>`;
+  const person = (label, m, cls) => `<div class="cx-p">${av(m, cls)}<div><small>${label}</small><b>${m ? esc(m.name) : "<i>Not assigned</i>"}</b></div></div>`;
+  const when = h => `${esc(longDate(h.date))}${h.time ? " · " + esc(clock(h.time)) : ""}`;
 
   /* ---------------------------------------------------------------- list */
   function list() {
-    cur = ""; hash("");
-    ctx.panel.innerHTML = `<div class="card"><h2>Committees</h2><p class="lead">Open a committee to see its members, schedule a hearing, or act on the bills referred to it.</p>
-      <div class="cm-grid">${names().map(n => {
-        const h = nextHearing(n), ch = head(n, "Chair"), vc = head(n, "Vice Chair"), mem = (rosterOf(env, n).members || []).length, p = pos(n);
-        return `<a class="cm-card" data-act="open" data-c="${esc(n)}"><b>${esc(n)}</b>
-          <span>Chair: ${ch ? esc(ch.name) : "<i>not assigned</i>"}</span><span>Vice Chair: ${vc ? esc(vc.name) : "<i>not assigned</i>"}</span>
-          <span>${mem} member${mem === 1 ? "" : "s"} · ${inCom(n).length} bill${inCom(n).length === 1 ? "" : "s"} in committee</span>
-          <span>${h ? "Next hearing " + esc(longDate(h.date)) : "No hearing scheduled"}</span>${p ? `<em class="badge b-gold">You: ${esc(p)}</em>` : ""}</a>`;
-      }).join("")}</div></div>`;
+    cur = ""; sync();
+    const all = names(), mine = all.filter(n => pos(n));
+    const totalBills = all.reduce((s, n) => s + inCom(n).length, 0), hear = all.reduce((s, n) => s + upcoming(n).length, 0);
+    ctx.panel.innerHTML = `
+      <div class="cx-stats">
+        <div class="cx-stat"><i>&#9776;</i><div><b>${all.length}</b><span>Committees</span></div></div>
+        <div class="cx-stat"><i>&#9998;</i><div><b>${totalBills}</b><span>Items in committee</span></div></div>
+        <div class="cx-stat"><i>&#128197;</i><div><b>${hear}</b><span>Upcoming hearings</span></div></div>
+        <div class="cx-stat"><i>&#9733;</i><div><b>${mine.length}</b><span>Your committees</span></div></div>
+      </div>
+      <div class="cx-tools"><input id="cxq" type="search" placeholder="Search committees, chairs or members…" value="${esc(F.q)}" autocomplete="off" aria-label="Search committees">
+        <div class="chips seg">${[["all", "All"], ["mine", "Mine"], ["bills", "Has bills"], ["special", "Special"]].map(([k, l]) => `<button class="chip ${F.kind === k ? "on" : ""}" data-act="kind" data-k="${k}">${l}</button>`).join("")}</div></div>
+      <div id="cxList"></div>`;
+    drawList();
+  }
+  function drawList() {
+    const q = F.q.toLowerCase().trim(), el = document.getElementById("cxList"); if (!el) return;
+    const rows = names().filter(n => {
+      if (F.kind === "mine" && !pos(n)) return false;
+      if (F.kind === "bills" && !inCom(n).length) return false;
+      if (F.kind === "special" && !special(n)) return false;
+      return !q || (n + " " + mems(n).map(m => m.name).join(" ")).toLowerCase().includes(q);
+    });
+    if (!rows.length) { el.innerHTML = `<div class="card"><div class="empty-state">${F.kind === "mine" ? "You aren't on a committee yet." : "No committees match."}</div></div>`; return; }
+    el.innerHTML = `<div class="cx-grid">${rows.map(n => {
+      const h = upcoming(n)[0], p = pos(n), c = inCom(n), un = unscheduled(n).length, tb = c.filter(b => b.status === "Tabled").length;
+      return `<a class="cx-card ${special(n) ? "sp" : ""} ${p ? "mine" : ""}" data-act="open" data-c="${esc(n)}">
+        <div><div class="cx-kind">${special(n) ? "Special committee" : "Standing committee"}</div><div class="cx-name">${esc(n)}</div></div>
+        <div class="cx-ppl">${person("Chair", head(n, "Chair"))}${person("Vice Chair", head(n, "Vice Chair"), "vc")}</div>
+        <div class="cx-pills"><span class="cx-pill">${plural(mems(n).length, "member")}</span><span class="cx-pill">${plural(c.length, "item")} in committee</span>
+          ${un ? `<span class="cx-pill am">${un} need${un === 1 ? "s" : ""} a hearing</span>` : ""}${tb ? `<span class="cx-pill">${tb} tabled</span>` : ""}${p ? `<span class="cx-pill go">You: ${esc(p)}</span>` : ""}</div>
+        <div class="cx-foot"><span>${h ? "Next hearing: <b>" + esc(longDate(h.date)) + "</b>" : "No hearing scheduled"}</span><span style="color:var(--navy);font-weight:600">Open &rarr;</span></div></a>`;
+    }).join("")}</div>`;
   }
 
   /* ---------------------------------------------------------------- detail */
   function detail(n, keep) {
-    cur = n; if (!keep) tab = "bills"; hash(n);
-    const ch = head(n, "Chair"), vc = head(n, "Vice Chair"), mem = rosterOf(env, n).members || [];
-    ctx.panel.innerHTML = `<div class="card hdr"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; All committees</button></div>
-        <h2 class="htitle">${esc(n)}</h2>
-        <dl class="facts"><div><dt>Chair</dt><dd>${ch ? esc(ch.name) : "—"}</dd></div><div><dt>Vice Chair</dt><dd>${vc ? esc(vc.name) : "—"}</dd></div><div><dt>Members</dt><dd>${mem.length}</dd></div><div><dt>Bills in committee</dt><dd>${inCom(n).length}</dd></div></dl></div>
-      <div class="card"><div class="tabs">${[["bills", "Bills"], ["hearings", "Hearings"], ["members", "Members"]].map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="tabBody"></div></div>`;
+    cur = n; if (!keep) { tab = "overview"; editing = null; editRoster = false; } sync();
+    const c = inCom(n), un = unscheduled(n), nx = upcoming(n)[0], p = pos(n);
+    const tabs = [["overview", "Overview"], ["bills", `Bills <i>${c.length}</i>`], ["hearings", `Hearings <i>${upcoming(n).length}</i>`], ["members", `Members <i>${mems(n).length}</i>`], ["reported", `Reported out <i>${reported(n).length}</i>`]];
+    ctx.panel.innerHTML = `<div class="cx-hero"><button class="back" data-act="back">&larr; All committees</button>
+        <div class="kind" style="margin-top:14px">${special(n) ? "Special committee" : "Standing committee"}${p ? ` &middot; You: ${esc(p)}` : ""}</div><h2>${esc(n)}</h2>
+        <div class="cx-lead">${person("Chair", head(n, "Chair"))}${person("Vice Chair", head(n, "Vice Chair"), "vc")}</div>
+        <div class="cx-tiles"><div class="cx-tile"><b>${mems(n).length}</b><span>Members</span></div><div class="cx-tile"><b>${c.length}</b><span>In committee</span></div><div class="cx-tile"><b>${un.length}</b><span>Need a hearing</span></div><div class="cx-tile"><b>${reported(n).length}</b><span>Reported out</span></div></div>
+        ${nx ? `<div class="cx-next"><div class="grow"><b>Next hearing: ${when(nx)}</b><br><span>${esc(nx.location || "Location to be announced")} &middot; ${plural(asList(nx.bills).length, "bill")} on the agenda</span></div>${manage(n) ? `<button class="btn btn-gold btn-sm" data-act="tab" data-t="hearings">Manage</button>` : ""}</div>`
+          : manage(n) ? `<div class="cx-next"><div class="grow"><b>No hearing scheduled</b><br><span>${un.length ? plural(un.length, "bill") + " waiting for a hearing." : "Nothing is waiting for a hearing."}</span></div><button class="btn btn-gold btn-sm" data-act="newHearing">+ Schedule a hearing</button></div>` : ""}</div>
+      <div class="card" style="padding-top:10px"><div class="tabs">${tabs.map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="tabBody"></div></div>`;
     drawTab();
   }
   function drawTab() {
-    const el = document.getElementById("tabBody"), n = cur;
-    if (tab === "bills") {
-      const list = inCom(n);
-      el.innerHTML = list.length ? list.map(r => `<div class="prop" data-n="${esc(r._id)}"><div class="prop-top"><span><b>Bill No. ${esc(r.number)}</b> <span class="badge ${r.status === "Tabled" ? "b-amber" : "b-navy"}">${esc(r.status)}</span></span><a class="dlink" href="${SITE}bills/#${esc(r.number)}">Open the bill &rarr;</a></div>
-          <h3>${esc(r.title)}</h3><div class="meta">${esc(r.sponsors || "")}${r.introducedDate ? " · Introduced " + esc(longDate(r.introducedDate)) : ""}</div>
-          ${panelHtml(r, env, { acct: ctx.acct, admin, coll: "bills" })}</div>`).join("")
-        : '<div class="empty-state">No bills are in this committee right now.</div>';
-    } else if (tab === "hearings") drawHearings();
-    else drawMembers();
+    const el = document.getElementById("tabBody"); if (!el) return;
+    if (tab === "bills") drawBills(el); else if (tab === "hearings") drawHearings(el); else if (tab === "members") drawMembers(el); else if (tab === "reported") drawReported(el); else drawOverview(el);
+  }
+  const billLine = (r, n) => `<div class="cx-row"><div class="t"><b>${esc(r._word)} No. ${esc(r.number)}</b><small>${esc(r.title)}</small></div>${r.status === "Tabled" ? '<span class="badge b-amber">Tabled</span>' : ""}<a class="dlink" href="${SITE}${r._coll}/#${esc(r.number)}">Open &rarr;</a></div>`;
+
+  function drawOverview(el) {
+    const n = cur, un = unscheduled(n), ups = upcoming(n).slice(0, 3), rep = reported(n).slice(0, 5);
+    el.innerHTML = `<div class="cx-cols"><div class="cx-sec"><h3>Needs a hearing ${manage(n) && un.length ? `<button class="btn btn-gold btn-sm" data-act="newHearing">+ Schedule</button>` : ""}</h3>
+        ${un.length ? un.map(r => billLine(r, n)).join("") : '<div class="empty-state" style="padding:14px 0">Every bill in committee is already on a hearing agenda.</div>'}</div>
+      <div class="cx-sec"><h3>Upcoming hearings</h3>${ups.length ? ups.map(h => { const d = dayParts(h.date); return `<div class="cx-row"><div class="cx-date"><small>${esc(d.m)}</small><b>${d.d}</b></div><div class="t"><b>${esc(clock(h.time) || "Time to be announced")}</b><small>${esc(h.location || "")} &middot; ${plural(asList(h.bills).length, "bill")}</small></div></div>`; }).join("") : '<div class="empty-state" style="padding:14px 0">No hearings scheduled.</div>'}</div>
+      <div class="cx-sec" style="grid-column:1/-1"><h3>Recently reported out</h3>${rep.length ? rep.map(r => `<div class="cx-row"><div class="t"><b>${esc(r._word)} No. ${esc(r.number)}</b><small>${esc(r.title)}</small></div><span class="badge ${/enacted|adopted/i.test(r.status) ? "b-green" : /defeated|vetoed/i.test(r.status) ? "b-red" : "b-navy"}">${esc(r.status)}</span><a class="dlink" href="${SITE}${r._coll}/#${esc(r.number)}">Open &rarr;</a></div>`).join("") : '<div class="empty-state" style="padding:14px 0">Nothing has been reported out of this committee yet.</div>'}</div></div>`;
   }
 
-  /* ---------------------------------------------------------------- hearings */
-  function drawHearings() {
-    const el = document.getElementById("tabBody"), n = cur, today = todayISO();
-    const hs = env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && e.committee === n).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
-    const nums = h => asList(h.bills).map(x => `<a href="${SITE}bills/#${esc(x)}">No. ${esc(x)}</a>`).join(", ");
-    el.innerHTML = `${manage(n) ? `<div class="bar"><button class="btn btn-gold btn-sm" data-act="newHearing">+ Schedule a hearing</button></div>` : ""}
-      ${hs.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Time</th><th>Location</th><th>Bills considered</th><th></th></tr></thead><tbody>${hs.map(h => `<tr><td>${esc(longDate(h.date))}${h.date < today ? ' <span class="dim">(past)</span>' : ""}</td><td>${esc([h.time, h.endTime].filter(Boolean).join(" – "))}</td><td class="dim">${esc(h.location || "")}</td><td>${nums(h) || "—"}</td><td>${manage(n) ? `<button class="linkbtn" data-act="cancelHearing" data-id="${esc(h._id)}">Cancel</button>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No hearings scheduled.</div>'}`;
+  function drawBills(el) {
+    const n = cur, all = inCom(n), s = scheduledNums(n);
+    const view = all.filter(r => F.bills === "all" || (F.bills === "tabled" ? r.status === "Tabled" : F.bills === "res" ? r._coll === "resolutions" : F.bills === "unsched" ? unscheduled(n).includes(r) : r.status === "In committee"));
+    const count = k => k === "all" ? all.length : k === "tabled" ? all.filter(r => r.status === "Tabled").length : k === "res" ? all.filter(r => r._coll === "resolutions").length : unscheduled(n).length;
+    el.innerHTML = `<div class="chips">${[["all", "All"], ["unsched", "Needs a hearing"], ["tabled", "Tabled"], ["res", "Resolutions"]].map(([k, l]) => `<button class="chip ${F.bills === k ? "on" : ""}" data-act="bfilter" data-k="${k}">${l}<i>${count(k)}</i></button>`).join("")}</div>` +
+      (view.length ? view.map(r => { const h = r._coll === "bills" ? hearingFor(n, r.number) : null;
+        return `<div class="cx-bill ${r.status === "Tabled" ? "tb" : ""}" data-n="${esc(r._coll + ":" + r._id)}"><div class="cx-btop"><b class="hnum">${esc(r._word)} No. ${esc(r.number)}</b><span class="badge ${r.status === "Tabled" ? "b-amber" : "b-navy"}">${esc(r.status)}</span>
+          ${h ? `<span class="cx-pill gr">Hearing ${esc(longDate(h.date))}</span>` : r._coll === "bills" && r.status === "In committee" ? '<span class="cx-pill am">Not yet scheduled</span>' : ""}<span class="grow"></span><a class="dlink" href="${SITE}${r._coll}/#${esc(r.number)}">Open the ${esc(r._word.toLowerCase())} &rarr;</a></div>
+          <h4>${esc(r.title)}</h4><div class="meta">${esc(r.sponsors || "")}${r.introducedDate ? " · Introduced " + esc(longDate(r.introducedDate)) : ""}</div>
+          ${panelHtml(r, env, { acct: ctx.acct, admin, coll: r._coll })}</div>`; }).join("")
+        : '<div class="empty-state">Nothing here right now.</div>');
   }
-  function hearingForm() {
-    const el = document.getElementById("tabBody"), n = cur, list = inCom(n).filter(b => b.status === "In committee");
+
+  function drawHearings(el) {
+    const n = cur, ups = upcoming(n), ps = past(n);
+    const byNum = {}; items.filter(r => r._coll === "bills").forEach(r => { byNum[String(r.number)] = r; });
+    const card = (h, isPast) => { const d = dayParts(h.date), nums = asList(h.bills);
+      return `<div class="cx-hear"><div class="cx-date ${isPast ? "past" : ""}"><small>${esc(d.m)}</small><b>${d.d}</b></div><div class="body"><h4>${esc(longDate(h.date))}${h.time ? " · " + esc(clock(h.time)) + (h.endTime ? " – " + esc(clock(h.endTime)) : "") : ""}</h4>
+        <div class="meta">${esc(h.location || "Location to be announced")} &middot; ${esc(h.type)}</div>
+        ${nums.length ? `<ul class="cx-agenda">${nums.map(x => `<li><a href="${SITE}bills/#${esc(x)}"><b>Bill No. ${esc(x)}</b></a>${byNum[String(x)] ? " — " + esc(byNum[String(x)].title) : ""}</li>`).join("")}</ul>` : ""}
+        ${h.description && !/^Bills considered:/.test(h.description) ? `<p class="meta" style="margin:8px 0 0">${esc(h.description.replace(/^Bills considered:[^.]*\.\s*/, ""))}</p>` : ""}</div>
+        ${manage(n) && !isPast ? `<div style="display:grid;gap:6px;align-content:start"><button class="btn btn-outline btn-sm" data-act="editHearing" data-id="${esc(h._id)}">Edit</button><button class="btn btn-danger btn-sm" data-act="cancelHearing" data-id="${esc(h._id)}">Cancel</button></div>` : ""}</div>`; };
+    el.innerHTML = `${manage(n) ? `<div class="bar"><button class="btn btn-gold btn-sm" data-act="newHearing">+ Schedule a hearing</button></div>` : ""}<div id="hForm"></div>
+      <div class="cx-sh">Upcoming</div>${ups.length ? ups.map(h => card(h, false)).join("") : '<div class="empty-state" style="padding:14px 0">No upcoming hearings.</div>'}
+      ${ps.length ? `<div class="cx-sh">Past</div>${ps.slice(0, 12).map(h => card(h, true)).join("")}` : ""}`;
+    if (editing !== null) hearingForm(editing);
+  }
+  function hearingForm(id) {
+    const n = cur, box = document.getElementById("hForm"); if (!box) { tab = "hearings"; return drawTab(); }
+    const ex = id ? env.events.find(e => e._id === id) : null, pool = inCom(n).filter(b => b._coll === "bills" && b.status === "In committee");
+    const pre = ex ? asList(ex.bills).map(String) : pool.map(b => String(b.number));
     const mem = k => { try { return localStorage.getItem("dash." + k) || ""; } catch { return ""; } };
-    el.innerHTML = `<h3>Schedule a hearing</h3><p class="lead">Every bill currently in the committee is selected. Remove any you do not want on the agenda.</p>
-      <div class="grid2"><div class="field" style="grid-column:span 2"><label>Date *</label><input id="hDate" type="date" value="${todayISO()}"></div>
-        <div class="field" style="grid-column:span 2"><label>Start time *</label><input id="hTime" type="time" value="${esc(mem("time") || "10:00")}"></div>
-        <div class="field" style="grid-column:span 2"><label>End time</label><input id="hEnd" type="time"></div>
-        <div class="field" style="grid-column:span 6"><label>Location *</label><input id="hLoc" value="${esc(mem("location"))}" placeholder="e.g. Committee Room A"></div>
-        <div class="field" style="grid-column:span 6"><label>Bills being considered *</label><div id="hBills"></div><div class="hint">Search by number or title to add more.</div></div>
-        <div class="field" style="grid-column:span 6"><label>Notes (optional)</label><textarea id="hNote" rows="2"></textarea></div></div>
-      <div class="form-actions"><button class="btn btn-primary" data-act="saveHearing">Schedule hearing</button><button class="btn btn-outline" data-act="cancelForm">Cancel</button></div>`;
-    billPick = chipPicker(document.getElementById("hBills"), { options: list.map(b => ({ value: String(b.number), label: `Bill No. ${b.number} — ${b.title}` })), values: list.map(b => String(b.number)), placeholder: "Add a bill…" });
+    const opts = [...new Map([...pool, ...items.filter(b => b._coll === "bills" && pre.includes(String(b.number)))].map(b => [String(b.number), b])).values()];
+    box.innerHTML = `<div class="cx-form"><h3>${ex ? "Edit hearing" : "Schedule a hearing"}</h3><p class="lead">${ex ? "Change the details or agenda." : "Every bill waiting in committee is on the agenda. Remove any you don't want."}</p>
+      <div class="grid2"><div class="field" style="grid-column:span 2"><label>Date *</label><input id="hDate" type="date" value="${esc(ex ? ex.date : todayISO())}"></div>
+        <div class="field" style="grid-column:span 2"><label>Start time *</label><input id="hTime" type="time" value="${esc(ex ? ex.time : mem("time") || "10:00")}"></div>
+        <div class="field" style="grid-column:span 2"><label>End time</label><input id="hEnd" type="time" value="${esc(ex ? ex.endTime || "" : "")}"></div>
+        <div class="field" style="grid-column:span 6"><label>Location *</label><input id="hLoc" value="${esc(ex ? ex.location || "" : mem("location"))}" placeholder="e.g. Committee Room A"></div>
+        <div class="field" style="grid-column:span 6"><label>Bills on the agenda *</label><div id="hBills"></div><div class="hint">Search by number or title to add more.</div></div>
+        <div class="field" style="grid-column:span 6"><label>Notes (optional)</label><textarea id="hNote" rows="2">${esc(ex && ex.description ? ex.description.replace(/^Bills considered:[^.]*\.\s*/, "") : "")}</textarea></div></div>
+      <div class="form-actions"><button class="btn btn-primary" data-act="saveHearing">${ex ? "Save changes" : "Schedule hearing"}</button><button class="btn btn-outline" data-act="cancelForm">Cancel</button></div></div>`;
+    billPick = chipPicker(document.getElementById("hBills"), { options: opts.map(b => ({ value: String(b.number), label: `Bill No. ${b.number} — ${b.title}` })), values: pre, placeholder: "Add a bill…" });
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  /* ---------------------------------------------------------------- members */
-  function drawMembers() {
-    const el = document.getElementById("tabBody"), n = cur, mem = rosterOf(env, n).members || [];
-    if (!admin) { el.innerHTML = mem.length ? `<table class="tbl"><thead><tr><th>Member</th><th>Position</th></tr></thead><tbody>${[...mem].sort((a, b) => ["Chair", "Vice Chair", "Member"].indexOf(a.position) - ["Chair", "Vice Chair", "Member"].indexOf(b.position)).map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.position)}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No members have been assigned yet.</div>'; return; }
-    el.innerHTML = `<p class="lead">Pick the members, then choose the chair and vice chair from them. Only the Speaker's office can change a roster.</p>
-      <div class="field"><label>Members</label><div id="mPick"></div></div>
-      <div class="grid2"><div class="field" style="grid-column:span 3"><label>Chair</label><select id="mChair"></select></div><div class="field" style="grid-column:span 3"><label>Vice Chair</label><select id="mVice"></select></div></div>
-      <div class="form-actions"><button class="btn btn-primary" data-act="saveRoster">Save roster</button></div>`;
-    const fill = () => {
-      const sel = memberPick.get(), chair = (mem.find(m => m.position === "Chair") || {}).name, vice = (mem.find(m => m.position === "Vice Chair") || {}).name;
-      for (const [id, want] of [["mChair", chair], ["mVice", vice]]) {
-        const s = document.getElementById(id), keep = s.value || want || "";
-        s.innerHTML = `<option value="">—</option>${sel.map(x => `<option ${x === keep ? "selected" : ""}>${esc(x)}</option>`).join("")}`;
-      }
-    };
-    memberPick = chipPicker(document.getElementById("mPick"), { options: env.people.map(p => ({ value: p, label: p })), values: mem.map(m => m.name), allowFree: !env.people.length, placeholder: "Add a legislator…", onChange: fill });
-    fill();
+  function drawMembers(el) {
+    const n = cur, m = mems(n), order = ["Chair", "Vice Chair", "Member"], sorted = [...m].sort((a, b) => order.indexOf(a.position) - order.indexOf(b.position) || a.name.localeCompare(b.name));
+    const cards = sorted.length ? `<div class="cx-mgrid">${sorted.map(x => { const o = alsoOn(n, x.name);
+      return `<div class="cx-m ${x.position !== "Member" ? "lead" : ""}">${av(x, x.position === "Vice Chair" ? "vc" : "")}<div><b>${esc(x.name)}</b><small>${esc(x.position)}${o.length ? " · also " + esc(o.map(c => c.replace(/ Committee$/, "")).join(", ")) : ""}</small></div></div>`; }).join("")}</div>` : '<div class="empty-state">No members have been assigned yet.</div>';
+    el.innerHTML = `<div class="bar"><span class="cx-pill">${plural(m.length, "member")}</span><span class="cx-pill">Quorum: ${m.length ? majority(m.length) : "—"}</span><span class="grow"></span>${admin ? `<button class="btn btn-outline btn-sm" data-act="editRoster">${editRoster ? "Close editor" : "Edit roster"}</button>` : ""}</div>
+      ${admin && editRoster ? `<div class="cx-form"><h3>Edit roster</h3><p class="lead">Pick the members, then choose the chair and vice chair from them. Only the Speaker's office can change a roster.</p>
+        <div class="field"><label>Members</label><div id="mPick"></div></div>
+        <div class="grid2"><div class="field" style="grid-column:span 3"><label>Chair</label><select id="mChair"></select></div><div class="field" style="grid-column:span 3"><label>Vice Chair</label><select id="mVice"></select></div></div>
+        <div class="form-actions"><button class="btn btn-primary" data-act="saveRoster">Save roster</button><button class="btn btn-outline" data-act="editRoster">Cancel</button></div></div>` : ""}${cards}`;
+    if (admin && editRoster) {
+      const fill = () => {
+        const sel = memberPick.get(), chair = (m.find(x => x.position === "Chair") || {}).name, vice = (m.find(x => x.position === "Vice Chair") || {}).name;
+        for (const [id, want] of [["mChair", chair], ["mVice", vice]]) { const s = document.getElementById(id), keep = s.value || want || ""; s.innerHTML = `<option value="">—</option>${sel.map(x => `<option ${x === keep ? "selected" : ""}>${esc(x)}</option>`).join("")}`; }
+      };
+      memberPick = chipPicker(document.getElementById("mPick"), { options: env.people.map(p => ({ value: p, label: p })), values: m.map(x => x.name), allowFree: !env.people.length, placeholder: "Add a legislator…", onChange: fill });
+      fill();
+    }
   }
 
+  function drawReported(el) {
+    const rows = reported(cur);
+    el.innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Item</th><th>Title</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r._word)} No. ${esc(r.number)}</b></td><td>${esc(r.title)}</td><td><span class="badge ${/enacted|adopted/i.test(r.status) ? "b-green" : /defeated|vetoed/i.test(r.status) ? "b-red" : "b-navy"}">${esc(r.status)}</span></td><td><a class="dlink" href="${SITE}${r._coll}/#${esc(r.number)}">Open &rarr;</a></td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">Nothing has been reported out of this committee yet.</div>';
+  }
+
+  /* ---------------------------------------------------------------- saving */
   async function saveRoster() {
     const n = cur, sel = memberPick.get(), chair = document.getElementById("mChair").value, vice = document.getElementById("mVice").value;
     if (chair && chair === vice) return ctx.flash("The chair and vice chair must be different people.", "err");
     const members = sel.map(x => ({ name: x, position: x === chair ? "Chair" : x === vice ? "Vice Chair" : "Member" }));
     const batch = writeBatch(db); batch.set(doc(db, "committees", slug(n)), { name: n, members, ...stamp(me) });
-    await batch.commit(); invalidate("committees"); await reload(); detail(n, true); ctx.flash("Roster saved.");
+    await batch.commit(); invalidate("committees"); await reload(); editRoster = false; detail(n, true); ctx.flash("Roster saved.");
   }
   async function saveHearing(btn) {
     const g = id => document.getElementById(id).value.trim(), date = g("hDate"), time = g("hTime"), loc = g("hLoc"), nums = billPick.get().map(Number);
@@ -581,26 +729,36 @@ export async function mountCommittees(ctx) {
     try {
       try { localStorage.setItem("dash.time", time); localStorage.setItem("dash.location", loc); } catch {}
       const batch = writeBatch(db), note = g("hNote");
-      batch.set(doc(collection(db, "calendarEvents")), { type: "Public hearing", committee: cur, title: `${cur} — hearing`, date, time, endTime: g("hEnd"), location: loc, bills: nums,
-        description: `Bills considered: ${nums.map(x => "Bill No. " + x).join(", ")}.${note ? " " + note : ""}`, createdBy: me, ...stamp(me) });
-      await batch.commit(); invalidate("calendarEvents"); await reload(); tab = "hearings"; detail(cur, true); ctx.flash("Hearing scheduled.");
-    } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't schedule: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
+      const data = { type: "Public hearing", committee: cur, title: `${cur} — hearing`, date, time, endTime: g("hEnd"), location: loc, bills: nums,
+        description: `Bills considered: ${nums.map(x => "Bill No. " + x).join(", ")}.${note ? " " + note : ""}` };
+      if (editing) batch.set(doc(db, "calendarEvents", editing), { ...data, ...stamp(me) }, { merge: true });
+      else batch.set(doc(collection(db, "calendarEvents")), { ...data, createdBy: me, ...stamp(me) });
+      await batch.commit(); invalidate("calendarEvents"); await reload(); const was = editing; editing = null; tab = "hearings"; detail(cur, true); ctx.flash(was ? "Hearing updated." : "Hearing scheduled.");
+    } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't save: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
   }
 
+  const openForm = id => { editing = id || ""; tab = "hearings"; if (!document.getElementById("hForm")) { sync(); detail(cur, true); } else { drawTab(); } };
+  ctx.panel.addEventListener("input", e => { if (e.target.id === "cxq") { F.q = e.target.value; drawList(); } });
   ctx.on({
     open: b => detail(b.dataset.c),
     back: () => list(),
-    tab(b) { tab = b.dataset.t; ctx.panel.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b)); drawTab(); },
-    newHearing: hearingForm, cancelForm: () => drawTab(), saveRoster: b => { b.disabled = true; saveRoster().catch(e => { b.disabled = false; ctx.flash("Couldn't save: " + e.message, "err"); }); }, saveHearing,
+    kind(b) { F.kind = b.dataset.k; list(); },
+    bfilter(b) { F.bills = b.dataset.k; drawTab(); },
+    tab(b) { tab = b.dataset.t; editing = null; editRoster = false; sync(); ctx.panel.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === tab)); drawTab(); ctx.panel.querySelector(".tabs").scrollIntoView({ block: "nearest" }); },
+    newHearing: () => openForm(""), editHearing: b => openForm(b.dataset.id),
+    cancelForm() { editing = null; drawTab(); },
+    editRoster() { editRoster = !editRoster; drawTab(); },
+    saveRoster: b => { b.disabled = true; saveRoster().catch(e => { b.disabled = false; ctx.flash("Couldn't save: " + e.message, "err"); }); },
+    saveHearing,
     async cancelHearing(b) {
       if (!confirm("Cancel this hearing?")) return;
-      try { const batch = writeBatch(db); batch.delete(doc(db, "calendarEvents", b.dataset.id)); await batch.commit(); invalidate("calendarEvents"); await reload(); drawTab(); ctx.flash("Hearing cancelled."); }
+      try { const batch = writeBatch(db); batch.delete(doc(db, "calendarEvents", b.dataset.id)); await batch.commit(); invalidate("calendarEvents"); await reload(); detail(cur, true); ctx.flash("Hearing cancelled."); }
       catch (e) { ctx.flash("Couldn't cancel: " + e.message, "err"); }
     },
     async proc(b) {
-      const card = b.closest("[data-n]"), r = bills.find(x => x._id === card.dataset.n); b.disabled = true;
+      const card = b.closest("[data-n]"), [coll, id] = card.dataset.n.split(":"), r = items.find(x => x._coll === coll && x._id === id); b.disabled = true;
       try {
-        const msg = await runProcess(b.dataset.k, r, env, { coll: "bills", who: me, btn: b });
+        const msg = await runProcess(b.dataset.k, r, env, { coll, who: me, btn: b });
         if (msg === null) { b.disabled = false; return; }
         await reload(); detail(cur, true); ctx.flash(msg);
       } catch (e) { console.error(e); b.disabled = false; ctx.flash(e.code === "permission-denied" ? "You don't have permission to do that." : e.message, "err"); }
@@ -608,8 +766,8 @@ export async function mountCommittees(ctx) {
   });
 
   await reload();
-  const h = decodeURIComponent(location.hash.slice(1));
-  if (h && names().includes(h)) detail(h); else list();
+  const [hn, ht] = decodeURIComponent(location.hash.slice(1)).split("|");
+  if (hn && names().includes(hn)) { tab = ["overview", "bills", "hearings", "members", "reported"].includes(ht) ? ht : "overview"; detail(hn, true); } else list();
 }
 
 /* ================================================================ Sessions page */

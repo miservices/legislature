@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Public Audit Log | Michigan Legislature</title>
+<meta name="description" content="The Legislature's public audit log: every change to the official record, newest first. Downloadable as CSV, JSON or plain text.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap">
+<style>
+:root{--tw:"Courier Prime","Courier New",Courier,monospace}
+.au-note{max-width:80ch;font-size:16.5px;line-height:1.7}.au-note p+p{margin-top:12px}
+.au-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:22px 0 14px}
+.au-bar input,.au-bar select{font:500 14.5px var(--ui);padding:10px 14px;border:1px solid var(--rule);border-radius:10px;background:#fff;color:var(--text);min-width:0}
+.au-bar input[type=search]{flex:1 1 260px}.au-bar label{font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.au-dl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}.au-dl .btn{cursor:pointer;font-size:13.5px;padding:9px 16px}.au-dl .lab{font:700 11px var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.au-sheet{background:#fbf8ee;border:1px solid #cfc7aa;border-radius:6px;box-shadow:0 1px 0 #e6dfc4,0 10px 26px rgba(16,38,74,.08);padding:22px 24px 26px;font-family:var(--tw);color:#1d1b16}
+.au-hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px dashed #8d8666;padding-bottom:10px;margin-bottom:6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.au-sheet table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.5}
+.au-sheet th{font-weight:700;text-align:left;padding:8px 10px 8px 0;border-bottom:2px solid #1d1b16;text-transform:uppercase;font-size:12px;letter-spacing:.06em;white-space:nowrap}
+.au-sheet td{padding:8px 10px 8px 0;border-bottom:1px dashed #b9b192;vertical-align:top}
+.au-sheet tr.r{cursor:pointer}.au-sheet tr.r:hover td{background:#f3eed9}
+.au-sheet .tm{white-space:nowrap}.au-sheet .tm small{display:block;color:#6b6650}
+.au-sheet .act{font-weight:700;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.au-sheet .act.delete,.au-sheet .act.denied{color:#9a1c1c}.au-sheet .act.create{color:#1d5a35}
+.au-sheet .rec{word-break:break-all}
+.au-d td{background:#f3eed9;padding:12px 14px 14px;border-bottom:2px solid #8d8666}
+.au-d table{font-size:12.5px;margin-bottom:8px}.au-d th{font-size:11px;border-bottom:1px solid #1d1b16;padding:3px 8px 3px 0}.au-d td{padding:4px 8px 4px 0;border-bottom:1px dotted #b9b192;background:none}
+.au-d .o:before{content:"- ";color:#9a1c1c}.au-d .n:before{content:"+ ";color:#1d5a35}.au-d .o,.au-d .n{white-space:pre-wrap;word-break:break-word}
+.au-m{font-size:12px;color:#6b6650}
+.au-ft{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:18px;font-family:var(--tw);font-size:13px}
+.au-ft .btn{font-family:var(--ui)}.au-empty{padding:30px 0;text-align:center}
+.au-stat{display:flex;gap:26px;flex-wrap:wrap;font-size:13px}
+@media print{.hd,.ft,.pb,.au-bar,.au-dl,.au-ft,.disc,.au-note{display:none!important}.au-sheet{border:0;box-shadow:none;background:#fff;padding:0}.au-d{display:table-row!important}}
+</style>
+</head>
+<body>
+<script>window.ACTIVE_NAV = "resources";</script>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="pb"><div class="w">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a><i>/</i><a href="/resources/">Other Resources</a><i>/</i>Audit Log</nav>
+<h1>Public Audit Log</h1><p class="sub">Every change to the Legislature's official record, newest first.</p>
+</div></section>
+<div class="w pgb" style="padding-top:28px">
+<div class="au-note">
+<p>Pursuant to 2026 PA 1, the State Statutes Act, the Legislature controls the electronic statutes, the administrative code and the other official legal texts of the State. Because of this, and out of transparency, this audit log is open to the public.</p>
+<p>It lists every change made to bills, resolutions, public acts, the Constitution, the Compiled Laws, the Administrative Code, committees, sessions and the calendar, along with sign-ins and any attempt that was blocked. Entries are added automatically and cannot be edited or removed. Select a row to see exactly what changed, field by field.</p>
+</div>
+
+<div class="au-bar">
+<input id="q" type="search" placeholder="Search by person, record, bill number or text…" aria-label="Search the audit log">
+<select id="act" aria-label="Action"><option value="">All actions</option><option>create</option><option>update</option><option>delete</option><option>denied</option><option>sign-in</option><option>sign-out</option></select>
+<select id="rec" aria-label="Record type"><option value="">All records</option></select>
+<label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+<label><input id="views" type="checkbox"> Include page visits</label>
+</div>
+<div class="au-dl"><span class="lab">Download</span>
+<button class="btn o" data-dl="csv">CSV</button><button class="btn o" data-dl="json">JSON</button><button class="btn o" data-dl="txt">Plain text</button><button class="btn o" id="print">Print</button>
+<button class="btn" id="all" title="Fetches every entry in the log, not just the ones shown">Download the complete log (CSV)</button><span id="dlmsg" style="font-size:13px;color:var(--muted)"></span></div>
+
+<div class="au-sheet" id="sheet" aria-live="polite"><div class="au-empty">Loading the log…</div></div>
+<div class="au-ft" id="foot"></div>
+</div>
+</main>
+<script type="module">
+import { db, collection, query, orderBy, limit, startAfter, getDocs, esc } from "https://legislature.migovt.org/browse.js";
+const AUDIT = "auditLog", PAGE = 500;
+let rows = [], last = null, done = false, shown = 100, open = new Set();
+const el = id => document.getElementById(id);
+const toDate = t => t && typeof t.toDate === "function" ? t.toDate() : t && t.seconds ? new Date(t.seconds * 1000) : t ? new Date(t) : null;
+const when = d => d ? d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "";
+const clock = d => d ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+const pub = (id, d) => ({ id, at: toDate(d.at), name: d.name || "", role: d.role || "", action: d.action || "", coll: d.coll || "", docId: d.docId || "", path: d.path || "", page: d.page || "", label: d.label || "", summary: d.summary || "", changes: Array.isArray(d.changes) ? d.changes : [], group: d.group || "" });
+
+async function page(after) {
+  const q = after ? query(collection(db, AUDIT), orderBy("at", "desc"), startAfter(after), limit(PAGE)) : query(collection(db, AUDIT), orderBy("at", "desc"), limit(PAGE));
+  const s = await getDocs(q); return s.docs;
+}
+async function more() {
+  const docs = await page(last);
+  docs.forEach(d => rows.push(pub(d.id, d.data())));
+  if (docs.length) last = docs[docs.length - 1]; if (docs.length < PAGE) done = true;
+}
+const view = () => {
+  const q = el("q").value.toLowerCase().trim(), act = el("act").value, rec = el("rec").value, v = el("views").checked;
+  const from = el("from").value ? new Date(el("from").value + "T00:00:00") : null, to = el("to").value ? new Date(el("to").value + "T23:59:59") : null;
+  return rows.filter(r => (v || r.action !== "view") && (!act || r.action === act) && (!rec || r.coll === rec) && (!from || (r.at && r.at >= from)) && (!to || (r.at && r.at <= to))
+    && (!q || [r.summary, r.name, r.role, r.coll, r.docId, r.label, ...r.changes.flatMap(c => [c.field, c.from, c.to])].join(" ").toLowerCase().includes(q)));
+};
+function recTypes() {
+  const cur = el("rec").value, set = [...new Set(rows.map(r => r.coll).filter(Boolean))].sort();
+  el("rec").innerHTML = '<option value="">All records</option>' + set.map(c => '<option' + (c === cur ? " selected" : "") + '>' + esc(c) + '</option>').join("");
+}
+function draw() {
+  const list = view(), sheet = el("sheet");
+  if (!rows.length) { sheet.innerHTML = '<div class="au-empty">Nothing has been logged yet.</div>'; el("foot").innerHTML = ""; return; }
+  const head = '<div class="au-hd"><span>Michigan Legislature &middot; Audit Log</span><span>' + list.length + ' entr' + (list.length === 1 ? 'y' : 'ies') + ' &middot; newest first</span></div>';
+  if (!list.length) { sheet.innerHTML = head + '<div class="au-empty">Nothing matches those filters.</div>'; }
+  else sheet.innerHTML = head + '<div style="overflow-x:auto"><table><thead><tr><th>Date and time</th><th>Person</th><th>Action</th><th>What happened</th><th>Record</th></tr></thead><tbody>' + list.slice(0, shown).map(r => {
+    const o = open.has(r.id);
+    return '<tr class="r" data-id="' + esc(r.id) + '"><td class="tm">' + esc(when(r.at)) + '<small>' + esc(clock(r.at)) + '</small></td><td>' + esc(r.name) + '<small style="display:block;color:#6b6650">' + esc(r.role) + '</small></td>'
+      + '<td class="act ' + esc(r.action) + '">' + esc(r.action) + '</td><td>' + esc(r.summary) + (r.changes.length ? ' <span class="au-m">[' + r.changes.length + ' field' + (r.changes.length === 1 ? '' : 's') + ']</span>' : '') + '</td><td class="rec">' + esc(r.path) + '</td></tr>'
+      + (o ? '<tr class="au-d"><td colspan="5">' + (r.changes.length ? '<table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' + r.changes.map(c => '<tr><td><b>' + esc(c.field) + '</b></td><td class="o">' + esc(c.from || "(empty)") + '</td><td class="n">' + (r.action === "delete" ? "(deleted)" : esc(c.to || "(empty)")) + '</td></tr>').join("") + '</tbody></table>' : '')
+        + '<div class="au-m">Entry ' + esc(r.id) + (r.page ? ' &middot; page: ' + esc(r.page) : '') + (r.group ? ' &middot; batch ' + esc(r.group) : '') + '</div></td></tr>' : '');
+  }).join("") + '</tbody></table></div>';
+  el("foot").innerHTML = '<span>Showing ' + Math.min(shown, list.length) + ' of ' + list.length + (done ? '' : ' loaded') + '</span>'
+    + (list.length > shown ? '<button class="btn o" data-more="1">Show more</button>' : '')
+    + (done ? '' : '<button class="btn o" data-older="1">Load older entries</button>');
+  recTypes();
+}
+
+/* ---- downloads ---- */
+const iso = r => r.at ? r.at.toISOString() : "";
+const fname = (ext) => "michigan-legislature-audit-log-" + new Date().toISOString().slice(0, 10) + "." + ext;
+const save = (name, type, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+const toCsv = list => ["Timestamp (UTC)", "Entry ID", "Person", "Role", "Action", "Record", "Page", "Summary", "Field changes"].map(q).join(",") + "\r\n"
+  + list.map(r => [iso(r), r.id, r.name, r.role, r.action, r.path, r.page, r.summary, r.changes.map(c => c.field + ": " + c.from + " -> " + c.to).join(" | ")].map(q).join(",")).join("\r\n");
+const toJson = list => JSON.stringify(list.map(r => ({ id: r.id, timestamp: iso(r), person: r.name, role: r.role, action: r.action, record: r.path, page: r.page, summary: r.summary, changes: r.changes })), null, 2);
+const toTxt = list => "MICHIGAN LEGISLATURE - AUDIT LOG\nGenerated " + new Date().toISOString() + " - " + list.length + " entries, newest first\n" + "=".repeat(72) + "\n\n"
+  + list.map(r => iso(r) + "  " + r.action.toUpperCase() + "\n  " + r.name + " (" + r.role + ")\n  " + r.summary + (r.path ? "\n  Record: " + r.path : "") + r.changes.map(c => "\n    " + c.field + ":\n      - " + c.from + "\n      + " + c.to).join("") + "\n").join("\n");
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-dl]");
+  if (t) { const k = t.dataset.dl, l = view(); if (k === "csv") save(fname("csv"), "text/csv", toCsv(l)); else if (k === "json") save(fname("json"), "application/json", toJson(l)); else save(fname("txt"), "text/plain", toTxt(l)); return; }
+  if (e.target.id === "print") return window.print();
+  if (e.target.id === "all") {
+    const b = e.target; b.disabled = true; try { while (!done) { el("dlmsg").textContent = "Loading " + rows.length + " entries…"; await more(); } el("dlmsg").textContent = ""; draw(); save(fname("csv"), "text/csv", toCsv(rows)); }
+    catch (err) { console.error(err); el("dlmsg").textContent = "Couldn't load the full log. Try again."; } b.disabled = false; return;
+  }
+  if (e.target.closest("[data-more]")) { shown += 100; return draw(); }
+  const ol = e.target.closest("[data-older]"); if (ol) { ol.disabled = true; try { await more(); } catch (err) { console.error(err); } return draw(); }
+  const tr = e.target.closest("tr.r"); if (tr) { const id = tr.dataset.id; open.has(id) ? open.delete(id) : open.add(id); draw(); }
+});
+document.querySelector(".au-bar").addEventListener("input", () => { shown = 100; draw(); });
+try { await more(); draw(); } catch (err) { console.error(err); el("sheet").innerHTML = '<div class="au-empty">The audit log couldn\'t be loaded right now. Please try again shortly.</div>'; }
+</script>
+</body></html>

@@ -13,8 +13,8 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, where, getDocs, serverTimestamp, writeBatch
+  getFirestore, doc, getDoc, setDoc as rawSetDoc, addDoc as rawAddDoc, updateDoc as rawUpdateDoc, deleteDoc as rawDeleteDoc,
+  collection, query, where, orderBy, limit, startAfter, getDocs, serverTimestamp, writeBatch as rawWriteBatch
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
 export const SITE = "https://legislature.migovt.org/";
@@ -33,10 +33,117 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 await setPersistence(auth, browserLocalPersistence);
-export {
-  onAuthStateChanged, signOut, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, where, getDocs, serverTimestamp, writeBatch
+export { onAuthStateChanged, signOut, doc, getDoc, collection, query, where, orderBy, limit, startAfter, getDocs, serverTimestamp };
+
+/* ---------------------------------------------------------------- Audit log
+   Every write the dashboard makes goes through the wrappers below, which also record it in the auditLog collection:
+   who did it, when, on which record, and each field's old and new value. Entries can only be added, never changed or deleted
+   (see firestore.rules). Sign-ins, sign-outs, page visits and blocked attempts are logged too. */
+export const AUDIT = "auditLog";
+let ACTOR = null, PAGE = "";
+const SID = Math.random().toString(36).slice(2, 10);
+export const setActor = (a, page) => { ACTOR = a; if (page) PAGE = page; };
+const SKIP = new Set(["updatedAt", "updatedBy", "createdAt", "createdBy", "lastLogin"]);
+const flat = v => {
+  if (v === undefined || v === null) return "";
+  if (typeof v === "object" && typeof v._methodName === "string") return v._methodName === "serverTimestamp" ? "(server time)" : `(${v._methodName})`;
+  if (typeof v.toDate === "function") { try { return v.toDate().toISOString(); } catch { /* fall through */ } }
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === "string") return v;
+  try { return JSON.stringify(v); } catch { return String(v); }
 };
+const clip = (s, n = 500) => s.length > n ? s.slice(0, n) + `… (${s.length.toLocaleString()} characters)` : s;
+const diffOf = (was, now) => {
+  const out = [];
+  for (const k of Object.keys(now || {})) {
+    if (SKIP.has(k)) continue;
+    const a = flat(was && was[k]), b = flat(now[k]);
+    if (a !== b && b !== "(server time)") out.push({ field: k, from: clip(a), to: clip(b) });
+  }
+  return out.slice(0, 40);
+};
+const nameOf = d => d ? String(d.title || d.name || d.actTitle || d.cite || (d.number != null ? "No. " + d.number : "") || "") : "";
+const refParts = ref => ({ coll: ref.parent ? ref.parent.id : ref._c || "", id: ref.id, path: ref.path || `${ref._c}/${ref.id}` });
+function entryFor(action, ref, snap, data, group) {
+  if (!ACTOR) return null;
+  const { coll, id, path } = refParts(ref);
+  if (coll === AUDIT) return null;
+  const was = snap && snap.exists && snap.exists() ? snap.data() : null;
+  const act = action === "set" ? (was ? "update" : "create") : action;
+  const changes = act === "delete" ? Object.keys(was || {}).filter(k => !SKIP.has(k)).slice(0, 40).map(k => ({ field: k, from: clip(flat(was[k])), to: "" })) : diffOf(was, data);
+  const label = nameOf(act === "delete" ? was : { ...was, ...data });
+  const st = changes.find(c => c.field === "status");
+  const verb = { create: "Created", update: "Updated", delete: "Deleted", denied: "Blocked" }[act] || act;
+  const detail = act === "update" ? (st ? `: status ${st.from || "none"} → ${st.to}` : changes.length ? ": " + changes.slice(0, 6).map(c => c.field).join(", ") + (changes.length > 6 ? ` and ${changes.length - 6} more` : "") : " (no field changes)") : "";
+  return { at: serverTimestamp(), uid: ACTOR.uid, name: ACTOR.name, role: ACTOR.role, action: act, coll, docId: id, path, page: PAGE, session: SID, label, group: group || "",
+    summary: `${verb} ${coll}/${id}${label ? " — " + label : ""}${detail}`, changes };
+}
+async function record(en) { if (!en) return; try { await rawAddDoc(collection(db, AUDIT), en); } catch (e) { console.warn("audit log:", e.code || e.message); } }
+/* Record something that isn't a write: sign-in, sign-out, page view. */
+export async function audit(action, summary, extra = {}) {
+  if (!ACTOR) return;
+  await record({ at: serverTimestamp(), uid: ACTOR.uid, name: ACTOR.name, role: ACTOR.role, action, coll: "", docId: "", path: "", page: PAGE, session: SID, label: "", group: "", summary, changes: [], ...extra });
+}
+const before = async ref => { try { return await getDoc(ref); } catch { return null; } };
+const blocked = async (e, action, ref) => {
+  if (e && e.code === "permission-denied" && ACTOR) { const en = entryFor(action, ref, null, {}); if (en) { en.action = "denied"; en.summary = `Blocked: ${action} ${en.path} (no permission)`; await record(en); } }
+  throw e;
+};
+const drafts = new Map();                                            // autosaves: one entry per draft per 5 minutes
+const quiet = en => en && en.coll === "drafts" && en.action === "update" && (Date.now() - (drafts.get(en.docId) || 0) < 300000 ? true : (drafts.set(en.docId, Date.now()), false));
+
+export async function setDoc(ref, data, opts) {
+  const snap = await before(ref);
+  try { await rawSetDoc(ref, data, opts); } catch (e) { await blocked(e, "set", ref); }
+  const en = entryFor("set", ref, snap, data); if (!quiet(en)) await record(en);
+}
+export async function updateDoc(ref, data, ...rest) {
+  if (typeof data !== "object" || rest.length) return rawUpdateDoc(ref, data, ...rest);
+  const snap = await before(ref);
+  try { await rawUpdateDoc(ref, data); } catch (e) { await blocked(e, "update", ref); }
+  const en = entryFor("update", ref, snap, data); if (!quiet(en)) await record(en);
+}
+export async function addDoc(coll, data) {
+  let r; try { r = await rawAddDoc(coll, data); } catch (e) { await blocked(e, "create", doc(coll)); }
+  await record(entryFor("create", r, null, data)); return r;
+}
+export async function deleteDoc(ref) {
+  const snap = await before(ref);
+  try { await rawDeleteDoc(ref); } catch (e) { await blocked(e, "delete", ref); }
+  await record(entryFor("delete", ref, snap, null));
+}
+/* A batch that logs its own operations in the same commit, so the change and its log entry succeed or fail together. */
+export function writeBatch(d) {
+  const ops = [];
+  const build = withLog => {
+    const b = rawWriteBatch(d);
+    ops.forEach(o => o.action === "delete" ? b.delete(o.ref) : o.action === "update" ? b.update(o.ref, o.data) : b.set(o.ref, o.data, o.opts));
+    (withLog || []).forEach(en => b.set(doc(collection(db, AUDIT)), en));
+    return b;
+  };
+  const w = {
+    set(ref, data, opts) { ops.push({ action: "set", ref, data, opts }); return w; },
+    update(ref, data) { ops.push({ action: "update", ref, data }); return w; },
+    delete(ref) { ops.push({ action: "delete", ref }); return w; },
+    async commit() {
+      if (!ACTOR) return build().commit();
+      const real = ops.filter(o => refParts(o.ref).coll !== AUDIT), snaps = await Promise.all(real.map(o => before(o.ref)));
+      const group = "b" + Math.random().toString(36).slice(2, 9);
+      const entries = real.map((o, i) => entryFor(o.action, o.ref, snaps[i], o.data, real.length > 1 ? group : "")).filter(en => en && !quiet(en));
+      const atomic = ops.length + entries.length <= 490;
+      try { await build(atomic ? entries : []).commit(); }
+      catch (e) {
+        if (e && e.code === "permission-denied" && atomic && entries.length) {          // the log rules may not be published yet: save the change anyway
+          try { await build().commit(); console.warn("audit log: couldn't be written; publish the latest firestore.rules"); return; } catch (e2) { e = e2; }
+        }
+        if (real[0]) await blocked(e, "batch", real[0].ref);
+        throw e;
+      }
+      if (!atomic) for (const en of entries) await record(en);
+    }
+  };
+  return w;
+}
 
 /* Roles. Change someone's role by editing accounts/<uid>.role in the Firebase console. Keep ADMIN_ROLES in step with firestore.rules. */
 export const PUBLIC_ROLE = "Public Member";
@@ -419,10 +526,12 @@ export const PAGES = {
   resolutions: { slug: "resolutions/", label: "Resolutions",      group: "Official record", admin: true, coll: "resolutions", sub: "Move resolutions through the process; the timeline updates itself.", mod: ["./recordkeeping.js", "resolutions"] },
   codify:      { slug: "codify/",      label: "MCL placement",    group: "Official record", admin: true, sub: "Place the sections of passed bills in the Michigan Compiled Laws.", mod: ["./recordkeeping.js", "mountCodify"] },
   publicActs:  { slug: "public-acts/", label: "Public Acts",      group: "Official record", admin: true, coll: "publicActs", sub: "Create and edit public acts.", mod: ["./recordkeeping.js", "mountRecords"] },
+  constitution:{ slug: "constitution/", label: "Constitution", title: "Constitution of Michigan", group: "Official record", admin: true, sub: "Articles and sections of the Constitution.", mod: ["./recordkeeping.js", "mountConstitution"] },
   mcl:         { slug: "mcl/",         label: "Compiled Laws",    title: "Michigan Compiled Laws", group: "Official record", admin: true, sub: "Chapters and sections of the Michigan Compiled Laws.", mod: ["./recordkeeping.js", "mountMcl"] },
   macRules:    { slug: "mac/",         label: "Administrative Code", group: "Official record", admin: true, coll: "macRules", sub: "Rules in the Michigan Administrative Code.", mod: ["./recordkeeping.js", "mountRecords"] },
   journals:    { slug: "journals/",    label: "Journals",         group: "Official record", admin: true, coll: "journals", sub: "Create and edit journals.", mod: ["./recordkeeping.js", "mountRecords"] },
-  calendar:    { slug: "calendar/",    label: "Calendar",         group: "Official record", admin: true, coll: "calendarEvents", sub: "Floor sessions, hearings and committee meetings.", mod: ["./recordkeeping.js", "mountRecords"] }
+  calendar:    { slug: "calendar/",    label: "Calendar",         group: "Official record", admin: true, coll: "calendarEvents", sub: "Floor sessions, hearings and committee meetings.", mod: ["./recordkeeping.js", "mountRecords"] },
+  audit:       { slug: "audit/",       label: "Audit log",        title: "Audit log", group: "Administration", admin: true, sub: "Every change, sign-in and page visit.", mod: ["./recordkeeping.js", "mountAudit"] }
 };
 
 function frame() {
@@ -500,7 +609,7 @@ export async function startDash({ page, render }) {
 
   const actions = {
     signin() { location.href = MIGOVT_LOGIN_URL + "?redirect_uri=" + encodeURIComponent(location.href.split("?")[0].split("#")[0]) + "&site_name=" + encodeURIComponent(SITE_NAME); },
-    async signout() { await signOut(auth); acct = null; uid = null; renderSignIn(); }
+    async signout() { await audit("sign-out", `${acct.name} signed out`); try { sessionStorage.removeItem("dash.in"); } catch { /* ignore */ } setActor(null); await signOut(auth); acct = null; uid = null; renderSignIn(); }
   };
   document.body.addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
@@ -529,7 +638,13 @@ export async function startDash({ page, render }) {
       if (!snap.exists()) { await signOut(auth); return renderSignIn("We couldn't find your account. Please sign in with MiGOVT again."); }
       acct = snap.data();
     } catch (e) { console.error(e); return renderSignIn("Couldn't load your account. Please try again."); }
-    (acct.role && acct.role !== PUBLIC_ROLE && ROLES.includes(acct.role)) ? renderDash() : renderNoAccess();
+    if (acct.role && acct.role !== PUBLIC_ROLE && ROLES.includes(acct.role)) {
+      setActor({ uid, name: acct.name, role: acct.role }, page);
+      let first = true; try { first = !sessionStorage.getItem("dash.in"); sessionStorage.setItem("dash.in", "1"); } catch { /* ignore */ }
+      if (first) audit("sign-in", `${acct.name} signed in as ${acct.role}`);
+      renderDash();
+      audit("view", `Opened ${entry.title || entry.label}`);
+    } else renderNoAccess();
   }
 
   const qs = new URLSearchParams(location.search);
@@ -554,5 +669,5 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209b";
+const BUILD = "20261209c";
 export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; const m = await import(file + "?v=" + BUILD); if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
