@@ -162,7 +162,15 @@ export const RES_STATUSES = ["Introduced", "In committee", "Floor vote", "Adopte
 /* ---------------------------------------------------------------- small helpers */
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const asList = v => Array.isArray(v) ? v.filter(x => x !== "" && x != null) : typeof v === "string" ? v.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
-export const natCompare = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
+/* Natural sort that also understands Roman numerals, so Article IX comes after VIII (and IV.3 sorts by article, then section). */
+const ROMAN = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+const romanValue = s => [...s].reduce((n, ch, i, a) => n + (ROMAN[ch] < (ROMAN[a[i + 1]] || 0) ? -ROMAN[ch] : ROMAN[ch]), 0);
+export const natCompare = (a, b) => {
+  a = String(a ?? ""); b = String(b ?? "");
+  const ra = a.match(/^([IVXLCDM]+)(?:\.(.*))?$/), rb = b.match(/^([IVXLCDM]+)(?:\.(.*))?$/);
+  if (ra && rb) return (romanValue(ra[1]) - romanValue(rb[1])) || (ra[2] || "").localeCompare(rb[2] || "", undefined, { numeric: true });
+  return a.localeCompare(b, undefined, { numeric: true });
+};
 export const tsDate = t => t && typeof t.toDate === "function" ? t.toDate() : t && t.seconds ? new Date(t.seconds * 1000) : t instanceof Date ? t : null;
 export const safeUrl = u => { try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
 export const docEmbed = (label, url) => { const u = safeUrl(url); return u ? `<a class="doc-link" href="${esc(u)}" target="_blank" rel="noopener">${esc(label)} &nearr;</a>` : ""; };
@@ -687,7 +695,7 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209h";
+const BUILD = "20261210a";
 /* A syntax error inside any file a page loads is reported without a file name. Load each shared file on its own to find the one that is damaged. */
 async function diagnose(first) {
   const lines = [];

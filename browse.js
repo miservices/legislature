@@ -21,7 +21,15 @@ export { doc, getDoc, getDocs, collection, query, where, orderBy, limit, startAf
 /* ---------------------------------------------------------------- helpers */
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const asList = v => Array.isArray(v) ? v.filter(x => x !== "" && x != null) : typeof v === "string" ? v.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
-export const natCompare = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), undefined, { numeric: true });
+/* Natural sort that also understands Roman numerals, so Article IX comes after VIII (and IV.3 sorts by article, then section). */
+const ROMAN = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+const romanValue = s => [...s].reduce((n, ch, i, a) => n + (ROMAN[ch] < (ROMAN[a[i + 1]] || 0) ? -ROMAN[ch] : ROMAN[ch]), 0);
+export const natCompare = (a, b) => {
+  a = String(a ?? ""); b = String(b ?? "");
+  const ra = a.match(/^([IVXLCDM]+)(?:\.(.*))?$/), rb = b.match(/^([IVXLCDM]+)(?:\.(.*))?$/);
+  if (ra && rb) return (romanValue(ra[1]) - romanValue(rb[1])) || (ra[2] || "").localeCompare(rb[2] || "", undefined, { numeric: true });
+  return a.localeCompare(b, undefined, { numeric: true });
+};
 export const normSearch = s => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 export const fmtDate = iso => { const d = new Date(String(iso || "").slice(0, 10) + "T12:00:00"); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
 export const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
