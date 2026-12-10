@@ -687,5 +687,5 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209d";
-export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; const m = await import(file + "?v=" + BUILD); if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
+const BUILD = "20261209e";
+export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; let m; try { m = await import(file + "?v=" + BUILD); } catch (e) { throw e instanceof SyntaxError ? new Error(file + " could not be read by the browser (" + e.message + "). Re-upload that exact file as sent and hard-refresh.") : e; } if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
