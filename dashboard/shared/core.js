@@ -554,4 +554,5 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; return (await import(file))[fn](ctx); } });
+const BUILD = "20261209a";
+export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; const m = await import(file + "?v=" + BUILD); if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
