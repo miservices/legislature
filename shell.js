@@ -4,7 +4,7 @@
  *
  * Usage (every page):
  *   <body>
- *     <script>window.ACTIVE_NAV = "home";</script>   // optional: home | legislature | laws | bills | resolutions | resources
+ *     <script>window.ACTIVE_NAV = "home";</script>   // optional: home | legislature | constitution | laws | bills | resolutions | resources
  *     <script src="https://legislature.migovt.org/shell.js"></script>
  *     <main id="main"> ...page content... </main>
  *   </body>
@@ -24,6 +24,7 @@
     { id: "legislature", label: "Legislature", href: BASE + "legislators/", items: [
       ["Legislators", BASE + "legislators/"], ["Committees", BASE + "committees/"],
       ["Calendar", BASE + "calendar/"], ["Journals", BASE + "journals/"] ] },
+    { id: "constitution", label: "Constitution", href: BASE + "constitution/" },
     { id: "laws", label: "Laws", href: BASE + "mcl/", items: [
       ["Michigan Compiled Laws", BASE + "mcl/"], ["Michigan Administrative Code", BASE + "mac/"],
       ["Public Acts (passed bills)", BASE + "public-acts/"], ["Executive Orders", SOS],
@@ -36,7 +37,7 @@
   var FOOTER = [
     ["Legislature", [["Legislators", BASE + "legislators/"], ["Committees", BASE + "committees/"],
       ["Calendar", BASE + "calendar/"], ["Journals", BASE + "journals/"]]],
-    ["Laws", [["Michigan Compiled Laws", BASE + "mcl/"], ["Michigan Administrative Code", BASE + "mac/"],
+    ["Laws", [["Constitution", BASE + "constitution/"], ["Michigan Compiled Laws", BASE + "mcl/"], ["Michigan Administrative Code", BASE + "mac/"],
       ["Public Acts", BASE + "public-acts/"], ["Executive Orders", SOS], ["Executive Reorganization Orders", SOS]]],
     ["Bills and resolutions", [["Bills", BASE + "bills/"], ["Resolutions", BASE + "resolutions/"],
       ["Other Resources", BASE + "resources/"]]],
