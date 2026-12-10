@@ -1,423 +1,855 @@
-/* Document engine for bills, enrolled acts and public acts.
-   Everything is stored as Markdown (a small subset: **bold**, *italic*, <u>underline</u>, ~~strike~~, one paragraph per line)
-   and rendered three ways: bill (numbered Courier pages, also exported as PDF), enrolled act, and public act (current text).
-   Amending bills carry hidden directives (<!--amend act=5 sec=3-->) that update public acts when the bill is enacted. */
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Legislative process: committee and floor action, votes, the Review, Committees and Sessions pages.
+   - referral, committee reports, discharge, floor votes, the Governor        (runProcess / panelHtml)
+   - session proceedings: quorum, motions, floor business, adjournment        (floorHtml / floorHandlers)
+   - pages: review (new proposals), mountCommittees, mountSessions */
+import {
+  db, doc, getDoc, getDocs, collection, updateDoc, writeBatch, serverTimestamp,
+  esc, asList, COMMITTEES, SPECIAL_COMMITTEES, slug, tsDate, load, invalidate, stamp, dated, longDate, todayISO, addDays,
+  chipPicker, legislatorOptions, syncAmendments, propCard, BASE, SITE
+} from "./core.js";
+import { extractDirectives } from "./docs.js";
 
-/* ---------------------------------------------------------------- dates */
 
-/* Injected once so every page that shows a bill, enrolled act or public act looks the same. */
-const DOC_CSS = "/* Document formats (bill, enrolled act, public act), the /document/ viewer and the drafter's editor. */\n.b{font-weight:700}.i{font-style:italic}.u{text-decoration:underline}.s{text-decoration:line-through}.u.s{text-decoration:underline line-through}\n\n/* ---------- bill pages: a fixed 612 x 792 sheet scaled to fit ---------- */\n.bill-pages{display:flex;flex-direction:column;align-items:center;gap:18px}\n.bp-fit{position:relative;box-shadow:0 1px 3px rgba(0,0,0,.18),0 8px 24px rgba(11,31,58,.08);background:#fff;overflow:hidden;max-width:100%}\n.bp{position:absolute;left:0;top:0;width:612px;height:792px;transform-origin:0 0;background:#fff;color:#111;font:12px/14px \"Courier New\",Courier,monospace}\n.bp-ln{position:absolute;white-space:pre-wrap}\n.bp-ln.just{text-align:justify;text-align-last:justify}\n.bp-num{position:absolute;left:48px;font:700 12px/14px Arial,Helvetica,sans-serif}\n.bp-title{position:absolute;left:0;width:612px;text-align:center;font-family:Arial,Helvetica,sans-serif;font-weight:700;line-height:1}\n.bp-center{position:absolute;left:0;width:612px;text-align:center;font-weight:700;line-height:14px}\n.bp-foot{position:absolute;left:48px;right:54px;top:735px;display:flex;justify-content:space-between;font:9px/10px \"Courier New\",Courier,monospace}\n\n/* ---------- enrolled act ---------- */\n.doc{max-width:780px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.08);color:#111}\n.enr{padding:2.6rem 3.2rem;font:16px/1.65 Georgia,\"Times New Roman\",serif}\n.enr-top{display:grid;grid-template-columns:repeat(2,1fr);gap:.35rem 2rem;font-size:13.5px;line-height:1.4;border-bottom:2px solid #111;padding-bottom:1rem;margin-bottom:1.4rem}\n.enr-eff{grid-column:1/-1;font-weight:700;letter-spacing:.03em}\n.enr-state{text-align:center;font-weight:700;letter-spacing:.14em;font-size:17px}\n.enr-leg{text-align:center;letter-spacing:.2em;font-size:13px;margin-bottom:1rem}\n.enr-h{text-align:center;font:700 22px/1.2 Georgia,serif;margin:.4rem 0 1.4rem;letter-spacing:.02em}\n.enr-title{text-align:justify;text-indent:2.2em;margin:0 0 1rem}\n.enr-enact{text-align:center;margin:1.2rem 0}\n.enr-p{text-indent:2.2em;text-align:justify;margin:.15rem 0}\n.enr-sign{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;margin-top:3rem;font-size:13px;text-align:center}\n.enr-sign span{display:block;border-bottom:1px solid #111;height:34px;margin-bottom:.35rem}\n\n/* ---------- public act (current text) ---------- */\n.act{padding:0;overflow:hidden;font:16px/1.7 Georgia,\"Times New Roman\",serif}\n.act-banner{background:#0b1f3a;color:#fff;padding:.65rem 1.4rem;font:13px/1.4 \"Public Sans\",system-ui,sans-serif}\n.act-banner b{color:#fbbf24}\n.act-grid{display:grid;grid-template-columns:150px minmax(0,1fr)}\n.act-toc{border-right:1px solid #e5e7eb;padding:1rem .9rem;font:12.5px/1.5 \"Public Sans\",system-ui,sans-serif;display:flex;flex-direction:column;gap:.15rem;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto}\n.act-toc b{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#9ca3af;margin-bottom:.3rem}\n.act-toc a{color:#0b1f3a;padding:.1rem .4rem;border-radius:3px}.act-toc a:hover{background:#f3f4f6}.act-toc a.rep{color:#9ca3af;text-decoration:line-through}\n.act-main{padding:1.8rem 2.4rem 2.4rem}\n.act-no{font:600 13px \"Public Sans\",system-ui,sans-serif;color:#6b7280;letter-spacing:.06em;text-transform:uppercase}\n.act-name{font:700 26px/1.2 Georgia,serif;margin:.3rem 0 1rem;color:#0b1f3a}\n.act-an{text-align:justify;margin:0 0 .8rem}.act-enact{margin:.8rem 0 1.4rem}\n.act-sec{margin:0 0 1.1rem;padding-bottom:1rem;border-bottom:1px solid #f0f0f0}\n.act-p{margin:.15rem 0;text-indent:2em;text-align:justify}\n.act-hist{font:italic 12.5px/1.5 \"Public Sans\",system-ui,sans-serif;color:#6b7280;margin-top:.5rem}\n.act-amends{margin-top:1.6rem;font:14px/1.5 \"Public Sans\",system-ui,sans-serif;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:1rem 1.2rem}\n.act-amends h3{margin:0 0 .5rem;font-size:14px}\n@media(max-width:760px){.act-grid{grid-template-columns:1fr}.act-toc{position:static;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid #e5e7eb;max-height:none}.enr{padding:1.4rem 1.1rem}.act-main{padding:1.2rem}}\n\n/* ---------- /document/ viewer ---------- */\n.dv-bar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}\n.dv-bar .grow{flex:1}\n.dv-tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin-bottom:1rem}\n.dv-tabs a{padding:.4rem .8rem;border:1px solid #d1d5db;border-radius:999px;background:#fff;font-size:13px;color:#374151;cursor:pointer}\n.dv-tabs a.on{background:#10264a;border-color:#10264a;color:#fff;font-weight:600}\n.dv-title{font:600 22px \"Source Serif 4\",Georgia,serif;color:#0b1f3a;margin:0}\n.dv-note{background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:.6rem .9rem;margin-bottom:1rem;font-size:13.5px}\n@page{size:letter;margin:0}\n@media print{\n  .top,.hd,.ft,.pb,.skip,.dv-bar,.dv-tabs,.dv-note,.act-toc{display:none!important}\n  body{background:#fff!important}.w{max-width:none!important;padding:0!important}\n  .bill-pages{gap:0;display:block}.bp-fit{width:612px!important;height:792px!important;box-shadow:none;break-after:page;overflow:hidden}.bp{transform:none!important}\n  .doc{border:0;box-shadow:none;max-width:none}.enr,.act-main{padding:.7in}.act-grid{display:block}\n}";
-(function () {
-  if (typeof document === "undefined" || document.getElementById("doc-css")) return;
-  const s = document.createElement("style"); s.id = "doc-css"; s.textContent = DOC_CSS; document.head.appendChild(s);
-})();
+export const REF_DAYS = 10;
+const safe = async f => { try { return await f(); } catch { return null; } };
+export const majority = n => Math.floor(n / 2) + 1;
+export const twoThirds = n => Math.ceil(n * 2 / 3);
+export const isOpen = e => !/^CANCELLED/i.test(e.title || "");
+export const SPEAKER_ROLES = ["Speaker", "Deputy Speaker", "Speaker Pro Tempore"];
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const ymd = iso => { const [y, m, d] = String(iso || "").slice(0, 10).split("-").map(Number); return { y, m, d }; };
-const ord = n => { const v = n % 100; return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th"); };
-export const fullDate = iso => { const { y, m, d } = ymd(iso); return y ? `${MONTHS[m - 1]} ${d}, ${y}` : ""; };
-export const introDate = iso => { const { y, m, d } = ymd(iso); return y ? `${String(d).padStart(2, "0")} ${MONTHS[m - 1]} ${y}` : "(date of introduction)"; };
-const printed = iso => { const { y, m, d } = ymd(iso); return y ? `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}-${y}` : "DRAFT"; };
-const joinNames = a => a.length < 2 ? a.join("") : a.length === 2 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
-
-/* ---------------------------------------------------------------- inline markdown */
-const FLAGS = ["b", "i", "u", "s"];
-const sameStyle = (a, b) => FLAGS.every(k => !!a[k] === !!b[k]);
-export const clean = s => String(s ?? "")
-  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...")
-  .replace(/ /g, " ").replace(/[^\x20-\x7E\xA0-\xFF]/g, "");
-
-export function parseInline(src) {
-  const runs = []; const cur = { b: 0, i: 0, u: 0, s: 0 }; let buf = "";
-  const flush = () => {
-    if (!buf) return;
-    const last = runs[runs.length - 1];
-    if (last && sameStyle(last, cur)) last.t += buf; else runs.push({ t: buf, ...cur });
-    buf = "";
-  };
-  const toggle = k => { flush(); cur[k] = cur[k] ? 0 : 1; };
-  for (let k = 0; k < src.length; k++) {
-    const c = src[k];
-    if (c === "\\" && k + 1 < src.length) { buf += src[++k]; continue; }
-    if (c === "*" && src[k + 1] === "*") { toggle("b"); k++; continue; }
-    if (c === "~" && src[k + 1] === "~") { toggle("s"); k++; continue; }
-    if (c === "*") { toggle("i"); continue; }
-    if (src.startsWith("<u>", k)) { flush(); cur.u = 1; k += 2; continue; }
-    if (src.startsWith("</u>", k)) { flush(); cur.u = 0; k += 3; continue; }
-    buf += c;
-  }
-  flush(); return runs;
+export async function loadEnv() {
+  const [rosters, events, people] = await Promise.all([safe(() => load("committees", true)), safe(() => load("calendarEvents", true)), safe(() => legislatorOptions())]);
+  return { rosters: rosters || [], events: events || [], people: [...new Set((people || []).map(p => p.value).filter(n => typeof n === "string" && n.trim()))] };
 }
-const escMd = t => t.replace(/[\\*~<]/g, "\\$&");
-export function serializeRuns(runs) {
-  let out = ""; const st = { b: 0, i: 0, u: 0, s: 0 };
-  const mark = (k, on) => { st[k] = on; out += k === "b" ? "**" : k === "i" ? "*" : k === "s" ? "~~" : on ? "<u>" : "</u>"; };
-  for (const r of runs) {
-    if (!r.t) continue;
-    for (const k of FLAGS) if (st[k] && !r[k]) mark(k, 0);
-    for (const k of FLAGS) if (!st[k] && r[k]) mark(k, 1);
-    out += escMd(r.t);
-  }
-  for (const k of FLAGS) if (st[k]) mark(k, 0);
-  return out;
-}
-export const runsText = runs => runs.map(r => r.t).join("");
-/* Final-text version of a line: deleted (struck) text goes, underline marks (new text) go. */
-export const cleanRuns = runs => {
-  const out = [];
-  for (const r of runs) {
-    if (r.s) continue;
-    let t = r.t.replace(/ {2,}/g, " ");
-    const prev = out[out.length - 1];
-    if (prev && /\s$/.test(prev.t) && /^\s/.test(t)) t = t.replace(/^\s+/, "");
-    if (t) out.push({ ...r, t, u: 0 });
-  }
-  return out;
-};
+export const rosterOf = (env, name) => env.rosters.find(c => c.name === name) || { name, members: [] };
+export const positionOf = (env, name, me) => ((rosterOf(env, name).members || []).find(m => m.name === me) || {}).position || "";
+export const canAct = (env, r, acct, admin) => admin || ["Chair", "Vice Chair"].includes(positionOf(env, r.committee, acct.name));
 
-const DIR = /^<!--\s*(amend|repeal|add)\s+act=(\d+)\s+sec=(\S+?)\s*-->$/;
-const SECSTART = /^\s*Sec\.\s*(\d+[A-Za-z]*)\./;
-const CHAP = /^<!--\s*chapter\s+([^|\s]+)\s*(?:\|\s*(.*?))?\s*-->$/i;
-export const chapterLine = (num, title) => `<!--chapter ${String(num).trim()}|${String(title || "").replace(/[<>]/g, "").trim()}-->`;
-export const dirLine = (op, act, sec) => `<!--${op} act=${act} sec=${sec}-->`;
-
-/* Markdown body -> blocks: {k:"dir",op,act,sec} | {k:"blank"} | {k:"p",runs,sec} */
-/* Marks left open at the end of a line (e.g. **bold across many lines and sections**) carry on to the following lines until the mark is closed. */
-export function carryMarks(md) {
-  let st = { b: 0, i: 0, u: 0, s: 0 };
-  return String(md || "").replace(/\r/g, "").split("\n").map(line => {
-    const t = line.trim();
-    if (!t || DIR.test(t) || CHAP.test(t)) return line;
-    const open = (st.b ? "**" : "") + (st.i ? "*" : "") + (st.s ? "~~" : "") + (st.u ? "<u>" : "");
-    for (let k = 0; k < line.length; k++) {
-      const c = line[k];
-      if (c === "\\") { k++; continue; }
-      if (c === "*" && line[k + 1] === "*") { st.b ^= 1; k++; continue; }
-      if (c === "~" && line[k + 1] === "~") { st.s ^= 1; k++; continue; }
-      if (c === "*") { st.i ^= 1; continue; }
-      if (line.startsWith("<u>", k)) { st.u = 1; k += 2; continue; }
-      if (line.startsWith("</u>", k)) { st.u = 0; k += 3; continue; }
-    }
-    const close = (st.u ? "</u>" : "") + (st.s ? "~~" : "") + (st.i ? "*" : "") + (st.b ? "**" : "");
-    return open + line.replace(/\s+$/, "") + close;
-  }).join("\n");
+export const floorSessions = env => env.events.filter(e => e.type === "Floor session" && isOpen(e));
+export function nextRegular(env, from = todayISO()) {
+  return floorSessions(env).filter(e => (e.sessionType || "Regular") === "Regular" && e.date >= from)
+    .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))[0] || null;
 }
-export function blocks(md) {
-  const ls = carryMarks(md).split("\n"), out = [], plain = l => runsText(parseInline(l)).trim();
-  for (let i = 0; i < ls.length; i++) {
-    const line = ls[i], t = line.trim();
-    let m = t.match(DIR);
-    if (m) { out.push({ k: "dir", op: m[1], act: Number(m[2]), sec: m[3] }); continue; }
-    if ((m = t.match(CHAP))) { out.push({ k: "chapter", num: m[1], title: (m[2] || "").trim() }); continue; }
-    if (!t) { out.push({ k: "blank" }); continue; }
-    const pt = plain(line);
-    if ((m = pt.match(/^CHAPTER\s+(\S+)$/i))) {   /* plain "CHAPTER 19" + title line */
-      const nx = ls[i + 1] != null ? plain(ls[i + 1]) : "";
-      const title = nx && !SECSTART.test(nx) && !/^\(/.test(nx) && nx === nx.toUpperCase() ? nx : "";
-      out.push({ k: "chapter", num: m[1], title }); if (title) i++; continue;
-    }
-    const runs = parseInline(line), sm = runsText(runs).match(SECSTART);
-    out.push({ k: "p", runs, sec: sm ? sm[1] : null });
-  }
-  return out;
-}
-export const cleanMd = md => carryMarks(md).split("\n").map(line => {
-  if (DIR.test(line.trim()) || CHAP.test(line.trim()) || !line.trim()) return line.trim();
-  return serializeRuns(cleanRuns(parseInline(line)));
-}).join("\n");
+export const hearingsFor = (env, r) => env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && isOpen(e) && asList(e.bills).map(Number).includes(Number(r.number)))
+  .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 
-/* Hidden amendment directives and the restated text that follows each one (until a blank line, the next directive or the end). */
-export function extractDirectives(md) {
-  const bs = blocks(md), out = [];
-  for (let i = 0; i < bs.length; i++) {
-    if (bs[i].k !== "dir") continue;
-    const d = { op: bs[i].op, act: bs[i].act, sec: bs[i].sec, lines: [] };
-    for (let j = i + 1; j < bs.length && bs[j].k === "p"; j++) d.lines.push(serializeRuns(cleanRuns(bs[j].runs)));
-    out.push(d);
-  }
-  return out;
+/* Names that start out marked Absent in the next roll call (set by the session page from its attendance). */
+let preset = [];
+export const setPreset = a => { preset = a || []; };
+
+/* ---------------------------------------------------------------- modals */
+export function modal(html) {
+  const bg = document.createElement("div"); bg.className = "modal-bg"; bg.innerHTML = `<div class="modal">${html}</div>`;
+  document.body.appendChild(bg); return bg;
+}
+export function chooseModal({ title, label, options, value = "", ok = "Continue", sub = "" }) {
+  return new Promise(resolve => {
+    const bg = modal(`<h3>${esc(title)}</h3>${sub ? `<p class="lead">${esc(sub)}</p>` : ""}<div class="field"><label>${esc(label)}</label><select id="cmSel">${options.map(o => `<option value="${esc(o.value)}" ${o.value === value ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>
+      <div class="form-actions"><button class="btn btn-primary" id="cmGo">${esc(ok)}</button><button class="btn btn-outline" id="cmX">Cancel</button></div>`);
+    const done = v => { bg.remove(); resolve(v); };
+    bg.querySelector("#cmGo").onclick = () => done(bg.querySelector("#cmSel").value);
+    bg.querySelector("#cmX").onclick = () => done(null);
+    bg.addEventListener("mousedown", e => { if (e.target === bg) done(null); });
+  });
 }
 
-/* ---------------------------------------------------------------- words and wrapping */
-function toWords(runs) {
-  const words = []; let w = null;
-  for (const r of runs) for (const ch of r.t) {
-    if (ch === " ") { w = null; continue; }
-    if (!w) { w = { segs: [], len: 0 }; words.push(w); }
-    const last = w.segs[w.segs.length - 1];
-    if (last && sameStyle(last, r)) last.t += ch; else w.segs.push({ t: ch, b: r.b, i: r.i, u: r.u, s: r.s });
-    w.len++;
-  }
-  return words;
-}
-const plainWords = (text, bold = false) => toWords([{ t: text, b: bold ? 1 : 0, i: 0, u: 0, s: 0 }]);
-
-/* Greedy monospace wrap. The first line is `indent` characters narrower. */
-function wrapWords(words, indent, cols) {
-  const lines = []; let cur = [], len = 0, room = cols - indent;
-  for (const w of words) {
-    const add = (cur.length ? 1 : 0) + w.len;
-    if (cur.length && len + add > room) { lines.push(cur); cur = []; len = 0; room = cols; }
-    len += (cur.length ? 1 : 0) + w.len; cur.push(w);
-  }
-  if (cur.length) lines.push(cur);
-  return lines;
-}
-const first = w => w.segs[0], last = w => w.segs[w.segs.length - 1];
-const gapStyle = (a, b) => ({ u: last(a).u && first(b).u ? 1 : 0, s: last(a).s && first(b).s ? 1 : 0 });
-
-/* ---------------------------------------------------------------- bill layout (US Letter, points) */
-const L = { left: 79, right: 558, num: 48, size: 12, cw: 7.2, pitch: 13.8, top: 66, perPage: 49, p1Bottom: 718, indent: 4, pre: 15.5 };
-const COLS = Math.floor((L.right - L.left) / L.cw);
-const kindWord = d => d.kind === "resolution" ? "RESOLUTION" : "BILL";
-
-export function preambleParts(d) {
-  const title = clean(d.title).trim(), target = clean(d.target).trim(), purpose = clean(d.purpose).trim().replace(/[.;]+$/, "");
-  if (d.kind === "resolution") return { lead: "", title: "", text: `A resolution${purpose ? " " + purpose : ""}.` };
-  if (!d.action || d.action === "create") return { lead: "A bill to create a new act entitled", title: `"${title || "(title of the act)"}";`, text: purpose ? purpose + "." : "" };
-  const verb = d.action === "repeal" ? "repeal" : "amend";
-  if (!title) return { lead: "", title: "", text: `A bill to ${verb} ${target || "(act to be amended)"}${purpose ? "; " + purpose : ""}.` };
-  return { lead: `A bill to ${verb} ${target || "(act to be amended)"} entitled`, title: `"${title}"`, text: purpose ? purpose + "." : "" };
-}
-const introLine = d => {
-  const sp = joinNames((d.sponsors ? (Array.isArray(d.sponsors) ? d.sponsors : String(d.sponsors).split(/,\s*/)) : []).map(s => clean(s).trim()).filter(Boolean));
-  const cm = clean(d.committee).trim().toLowerCase();
-  if (d.type === "substitute" || d.type === "amended") return `${d.label || "Substitute"} offered${sp ? " by " + sp : ""}, ${introDate(d.date)}.`;
-  return `${introDate(d.date)}${sp ? ", introduced by " + sp : ", introduced"}${cm ? " and referred to the " + cm : ""}.`;
-};
-
-/* -> { pages:[{items:[...]}], footer:{num, printed} }. item kinds: title, center, text, num */
-export function layoutBill(d) {
-  const pages = [{ items: [] }]; let y = 153;
-  const p1 = pages[0].items;
-  const numLabel = d.number ? `${kindWord(d)} NO. ${d.number}` : `${kindWord(d)} NO. ___`;
-  if (d.type === "substitute") p1.push({ t: "title", text: `SUBSTITUTE ${(d.label || "").replace(/^Substitute\s*/i, "")} FOR`.replace(/\s+/g, " "), size: 16, y: 40 });
-  else if (d.type === "amended") p1.push({ t: "title", text: `AS AMENDED ${(d.label || "").replace(/^Amended\s*/i, "")}`.replace(/\s+/g, " ").trim().toUpperCase(), size: 16, y: 40 });
-  p1.push({ t: "title", text: numLabel, size: 40, y: 80 });
-  const para = (text, { indent = 0, justify = true, bold = false } = {}) => {
-    const lines = wrapWords(plainWords(text, bold), indent, COLS);
-    lines.forEach((ln, i) => {
-      const ind = i === 0 ? indent : 0;
-      p1.push({ t: "text", x: L.left + ind * L.cw, y, w: (L.right - L.left) - ind * L.cw, words: ln, just: justify && i < lines.length - 1 });
-      y += L.pre;
+/* Roll call: every voter listed, pick Yea / Nay / Abstain / Absent. Resolves with the result, or null if cancelled.
+   rule(total) = votes needed. Without a voter list it falls back to typed-in totals. */
+export function voteModal({ title, sub = "", voters = [], rule = majority, ruleText = "a majority of the members serving", mover = null, ok = "Record vote" }) {
+  return new Promise(resolve => {
+    const manual = !voters.length;
+    const bg = modal(`<div class="vote-modal"><h3>${esc(title)}</h3>${sub ? `<p class="lead">${esc(sub)}</p>` : ""}
+      ${mover ? `<div class="field"><label>${esc(mover.label)}</label><select id="vMover"><option value="">—</option>${mover.options.map(n => `<option>${esc(n)}</option>`).join("")}</select></div>` : ""}
+      <div class="vote-need" id="vNeed"></div>
+      ${manual ? `<div class="grid2"><div class="field" style="grid-column:span 2"><label>Yeas</label><input id="vY" type="number" min="0"></div><div class="field" style="grid-column:span 2"><label>Nays</label><input id="vN" type="number" min="0"></div><div class="field" style="grid-column:span 2"><label>Members serving</label><input id="vT" type="number" min="1"></div></div>`
+      : `<div class="vote-tools"><button type="button" class="btn btn-outline btn-sm" data-all="yea">Everyone yea</button><button type="button" class="btn btn-outline btn-sm" data-all="nay">Everyone nay</button><button type="button" class="btn btn-outline btn-sm" data-all="">Clear</button></div>
+        <div class="vote-list">${voters.map((n, i) => `<div class="vote-row"><span class="vn">${esc(n)}</span><span class="vopts">${[["yea", "Yea"], ["nay", "Nay"], ["abstain", "Abstain"], ["absent", "Absent"]].map(([k, l]) => `<label class="vopt ${k}"><input type="radio" name="v${i}" value="${k}"><span>${l}</span></label>`).join("")}</span></div>`).join("")}</div>`}
+      <div class="form-actions"><button class="btn btn-primary" id="vGo">${esc(ok)}</button><button class="btn btn-outline" id="vX">Cancel</button></div></div>`);
+    const q = s => bg.querySelector(s);
+    const read = () => {
+      if (manual) { const y = +q("#vY").value || 0, n = +q("#vN").value || 0, t = +q("#vT").value || 0; return { yeas: [], nays: [], abstain: [], absent: [], y, n, total: t, need: t ? rule(t) : 0, passed: !!t && y >= rule(t) }; }
+      const by = { yea: [], nay: [], abstain: [], absent: [] }; let unmarked = 0;
+      voters.forEach((n, i) => { const c = bg.querySelector(`input[name=v${i}]:checked`); if (c) by[c.value].push(n); else unmarked++; });
+      const t = voters.length, need = rule(t);
+      return { yeas: by.yea, nays: by.nay, abstain: by.abstain, absent: [...by.absent], y: by.yea.length, n: by.nay.length, total: t, need, passed: by.yea.length >= need, unmarked };
+    };
+    const upd = () => { const v = read(); q("#vNeed").innerHTML = `<b>${v.y}</b> yea · <b>${v.n}</b> nay${v.unmarked ? ` · ${v.unmarked} not marked` : ""} &nbsp;|&nbsp; needs <b>${v.need || "?"}</b> of ${v.total || "?"} (${esc(ruleText)}) &nbsp;<span class="badge ${v.passed ? "b-green" : "b-red"}">${v.passed ? "Will pass" : "Will fail"}</span>`; };
+    const done = v => { bg.remove(); resolve(v); };
+    bg.addEventListener("change", upd); bg.addEventListener("input", upd);
+    bg.addEventListener("click", e => {
+      const a = e.target.closest("[data-all]"); if (!a) return;
+      voters.forEach((_, i) => { const r = a.dataset.all ? bg.querySelector(`input[name=v${i}][value=${a.dataset.all}]`) : null; if (r) r.checked = true; else bg.querySelectorAll(`input[name=v${i}]`).forEach(x => x.checked = false); });
+      upd();
     });
-  };
-  para(introLine(d), { indent: 5 }); y += L.pre;
-  const pp = preambleParts(d);
-  if (pp.lead) para(pp.lead, { justify: false });
-  if (pp.title) para(pp.title, { indent: 5, justify: false, bold: true });
-  if (pp.text) para(pp.text);
-  y += L.pre * 1.4;
-  p1.push({ t: "center", text: d.kind === "resolution" ? "THE LEGISLATURE RESOLVES:" : "THE PEOPLE OF THE STATE OF MICHIGAN ENACT:", y, size: 13.5, bold: true });
-  const bodyStart = y + 25;
-
-  /* numbered body lines */
-  const body = []; let skipBlank = false;
-  for (const b of blocks(d.md)) {
-    if (b.k === "dir") continue;
-    if (b.k === "chapter") {
-      if (body.length && !body[body.length - 1].blank) body.push({ blank: true });
-      for (const text of [`CHAPTER ${b.num}`.toUpperCase(), b.title.toUpperCase()].filter(Boolean)) body.push({ words: toWords([{ t: text, b: 1, i: 0, u: 1, s: 0 }]), first: true, center: true });
-      body.push({ blank: true }); skipBlank = true; continue;
-    }
-    if (b.k === "blank") { if (skipBlank) { skipBlank = false; continue; } if (body.length && body[body.length - 1].blank) continue; body.push({ blank: true }); continue; }
-    skipBlank = false;
-    wrapWords(toWords(b.runs), L.indent, COLS).forEach((ln, i, all) => body.push({ words: ln, first: i === 0, just: i < all.length - 1 }));
-  }
-  while (body.length && body[body.length - 1].blank) body.pop();
-
-  const cap1 = Math.min(L.perPage, Math.floor((L.p1Bottom - bodyStart) / L.pitch) + 1);
-  let ln = 0, cap = cap1, y0 = bodyStart, page = pages[0];
-  for (const it of body) {
-    if (ln === cap) { page = { items: [] }; pages.push(page); ln = 0; cap = L.perPage; y0 = L.top; }
-    if (it.blank && ln === 0 && pages.length > 1) continue;
-    ln++;
-    const yy = y0 + (ln - 1) * L.pitch;
-    page.items.push({ t: "num", n: ln, y: yy });
-    if (!it.blank) {
-      if (it.center) {
-        const wd = (it.words.reduce((n, w) => n + w.len, 0) + it.words.length - 1) * L.cw;
-        page.items.push({ t: "text", x: L.left + ((L.right - L.left) - wd) / 2, y: yy, w: wd + L.cw, words: it.words, just: false });
-      } else {
-        const ind = it.first ? L.indent * L.cw : 0;
-        page.items.push({ t: "text", x: L.left + ind, y: yy, w: (L.right - L.left) - ind, words: it.words, just: it.just });
-      }
-    }
-  }
-  return { pages, footer: { label: numLabel, printed: printed(d.date) } };
-}
-
-/* ---- bill as HTML pages (same layout as the PDF) */
-const cls = s => ["b", "i", "u", "s"].filter(k => s[k]).join(" ");
-const segHtml = s => `<span class="${cls(s)}">${esc(s.t)}</span>`;
-const wordHtml = w => w.segs.map(segHtml).join("");
-function lineHtml(words) {
-  let h = "";
-  words.forEach((w, i) => {
-    if (i) { const g = gapStyle(words[i - 1], w); h += g.u || g.s ? `<span class="${cls(g)}"> </span>` : " "; }
-    h += wordHtml(w);
+    q("#vX").onclick = () => done(null);
+    q("#vGo").onclick = () => {
+      const v = read();
+      if (manual && !v.total) return alert("Enter how many members are serving.");
+      if (v.unmarked && !confirm(`${v.unmarked} member${v.unmarked === 1 ? " has" : "s have"} no vote marked. Record them as absent?`)) return;
+      if (v.unmarked) { voters.forEach((n, i) => { if (!bg.querySelector(`input[name=v${i}]:checked`)) v.absent.push(n); }); }
+      v.mover = mover ? q("#vMover").value : ""; done(v);
+    };
+    voters.forEach((n, i) => { if (preset.includes(n)) { const r = bg.querySelector(`input[name=v${i}][value=absent]`); if (r) r.checked = true; } });
+    upd();
   });
-  return h;
-}
-export function billHtml(d) {
-  const lay = layoutBill(d);
-  return `<div class="bill-pages">${lay.pages.map((pg, pi) => `<div class="bp-fit"><div class="bp">${pg.items.map(it => {
-    if (it.t === "title") return `<div class="bp-title" style="top:${it.y - it.size * 0.78}px;font-size:${it.size}px">${esc(it.text)}</div>`;
-    if (it.t === "center") return `<div class="bp-center" style="top:${it.y - 11}px;font-size:${it.size}px">${esc(it.text)}</div>`;
-    if (it.t === "num") return `<div class="bp-num" style="top:${it.y - 11}px">${it.n}</div>`;
-    return `<div class="bp-ln${it.just ? " just" : ""}" style="left:${it.x}px;top:${it.y - 11}px;width:${it.w}px">${lineHtml(it.words)}</div>`;
-  }).join("")}<div class="bp-foot"><span>${esc(lay.footer.label)}</span><b>PAGE ${pi + 1}</b><span>PRINTED ${esc(lay.footer.printed)}</span></div></div></div>`).join("")}</div>`;
 }
 
-/* ---- bill as PDF (needs the jsPDF constructor) */
-export function billPdf(JsPDF, d) {
-  const lay = layoutBill(d), doc = new JsPDF({ unit: "pt", format: "letter" });
-  doc.setProperties({ title: lay.footer.label });
-  const font = s => s.b && s.i ? "bolditalic" : s.b ? "bold" : s.i ? "italic" : "normal";
-  lay.pages.forEach((pg, pi) => {
-    if (pi) doc.addPage();
-    for (const it of pg.items) {
-      if (it.t === "title") { doc.setFont("helvetica", "bold"); doc.setFontSize(it.size); doc.text(it.text, 306, it.y, { align: "center" }); }
-      else if (it.t === "center") { doc.setFont("courier", "bold"); doc.setFontSize(it.size); doc.text(it.text, 306, it.y, { align: "center" }); }
-      else if (it.t === "num") { doc.setFont("helvetica", "bold"); doc.setFontSize(L.size); doc.text(String(it.n), L.num, it.y); }
-      else {
-        doc.setFontSize(L.size);
-        const chars = it.words.reduce((n, w) => n + w.len, 0);
-        const gap = it.just && it.words.length > 1 ? (it.w - chars * L.cw) / (it.words.length - 1) : L.cw;
-        let x = it.x;
-        it.words.forEach((w, wi) => {
-          if (wi) { const g = gapStyle(it.words[wi - 1], w); if (g.u) doc.line(x, it.y + 1.5, x + gap, it.y + 1.5); if (g.s) doc.line(x, it.y - 3.5, x + gap, it.y - 3.5); x += gap; }
-          for (const s of w.segs) {
-            doc.setFont("courier", font(s)); doc.text(s.t, x, it.y);
-            const wd = s.t.length * L.cw;
-            if (s.u) doc.line(x, it.y + 1.5, x + wd, it.y + 1.5);
-            if (s.s) doc.line(x, it.y - 3.5, x + wd, it.y - 3.5);
-            x += wd;
-          }
-        });
-      }
-    }
-    doc.setFontSize(9);
-    doc.setFont("courier", "normal"); doc.text(lay.footer.label, L.num, 745);
-    doc.setFont("courier", "bold"); doc.text(`PAGE ${pi + 1}`, 306, 745, { align: "center" });
-    doc.setFont("courier", "normal"); doc.text(`PRINTED ${lay.footer.printed}`, L.right - 2, 745, { align: "right" });
-  });
-  return doc;
+/* ---------------------------------------------------------------- writing */
+async function commit(coll, r, patch, lines, who) {
+  const history = [...asList(r.history), ...[].concat(lines).map(dated)];
+  const batch = writeBatch(db);
+  batch.update(doc(db, coll, r._id), { ...patch, history, ...stamp(who) });
+  if (coll === "bills") await syncAmendments(batch, { ...r, ...patch, history }, who);
+  await batch.commit(); invalidate(coll, "bills");
 }
+const tallyText = v => `${v.passed ? "passed" : "failed"}; yeas ${v.y}, nays ${v.n}`;
+const rec = (kind, motion, v, c) => ({ kind, motion, committee: c || "", mover: v.mover || "", date: todayISO(), yeas: v.yeas, nays: v.nays, abstain: v.abstain, absent: v.absent, y: v.y, n: v.n, total: v.total, need: v.need, passed: v.passed });
+const motionBy = (what, v) => `${what}${v.mover ? " by " + v.mover : ""}`;
+const short = l => (String(l || "").match(/\(([^)]+)\)/) || [])[1] || l;
+const floorPatch = env => { const s = nextRegular(env); return { floorDate: s ? s.date : "", floorSession: s ? s._id : "" }; };
+const floorLine = env => { const s = nextRegular(env); return s ? `Sent to floor; scheduled for reading on ${longDate(s.date)}` : "Sent to floor; to be scheduled at the next regular session"; };
 
-/* ---------------------------------------------------------------- shared flowing-text helpers */
-const runHtml = r => { let h = esc(r.t); if (r.b) h = `<b>${h}</b>`; if (r.i) h = `<i>${h}</i>`; if (r.u) h = `<u>${h}</u>`; if (r.s) h = `<s>${h}</s>`; return h; };
-const paraHtml = (line, cls = "") => `<p class="${cls}">${cleanRuns(parseInline(line)).map(runHtml).join("")}</p>`;
-const actSentence = (d, word = "AN ACT") => {
-  const pp = preambleParts({ ...d, kind: "bill" });
-  const t = pp.lead ? `${pp.lead.replace(/^A bill /, "")} ${pp.title} ${pp.text}` : pp.text.replace(/^A bill /, "");
-  return `${word} ${t}`.replace(/\s+/g, " ").trim();
+const REPORTS = {
+  fav: { floor: true }, amd: { floor: true, ver: "Amended" }, sub: { floor: true, ver: "Substitute" },
+  norec: { table: true }, amdnorec: { table: true, ver: "Amended" }, refer2: { refer: true }
 };
 
-/* ---------------------------------------------------------------- enrolled act */
-export function enrolledHtml(d) {
-  const body = blocks(d.md).filter(b => b.k === "p").map(b => `<p class="enr-p">${cleanRuns(b.runs).map(runHtml).join("")}</p>`).join("");
-  return `<article class="doc enr">
-    <div class="enr-top"><div>Act No. ${esc(d.actNumber || "")}</div><div>Public Acts of ${esc(d.year || "")}</div>
-      <div>Approved by the Governor<br>${esc(fullDate(d.signedDate))}</div><div>Filed with the Secretary of State<br>${esc(fullDate(d.filedDate || d.signedDate))}</div>
-      <div class="enr-eff">EFFECTIVE DATE: ${esc(fullDate(d.effectiveDate || d.signedDate))}</div></div>
-    <div class="enr-state">STATE OF MICHIGAN</div><div class="enr-leg">LEGISLATURE</div>
-    <h1 class="enr-h">ENROLLED ${esc(kindWord(d))} No. ${esc(d.number || "")}</h1>
-    <p class="enr-title">${esc(actSentence(d))}</p>
-    <p class="enr-enact"><i>The People of the State of Michigan enact:</i></p>
-    ${body}
-    <div class="enr-sign"><div><span></span>Clerk of the Legislature</div><div><span></span>Speaker of the Legislature</div><div><span></span>Governor</div></div>
-  </article>`;
-}
+export async function runProcess(key, r, env, o) {
+  const { coll, who, btn } = o, res = coll === "resolutions", word = res ? "Resolution" : "Bill", c = r.committee;
+  const root = btn && btn.closest(".proc, .actionbar"), sel = root && root.querySelector(".sel-com");
+  const votes = x => [...(r.votes || []), x];
+  const FINAL = res ? "Adopted" : "Awaiting governor";
+  const members = () => (rosterOf(env, c).members || []).map(m => m.name);
+  const clear = { noAction: false, reportFailed: false, canDischarge: false };
 
-/* ---------------------------------------------------------------- public act (current text) */
-const SECMARK = /^<!--\s*sec\s+(\S+?)((?:\s+(?:repealed|hist="[^"]*"))*)\s*-->$/;
-export function parseAct(md) {
-  const secs = []; let cur = null;
-  for (const line of String(md || "").replace(/\r/g, "").split("\n")) {
-    const m = line.trim().match(SECMARK);
-    if (m) { cur = { n: m[1], hist: (m[2].match(/hist="([^"]*)"/) || [])[1] || "", repealed: /\srepealed/.test(m[2]), lines: [] }; secs.push(cur); }
-    else if (cur && line.trim()) cur.lines.push(line.trim());
+  if (key === "refer") {
+    const to = sel && sel.value; if (!to) throw new Error("Choose a committee.");
+    await commit(coll, r, { status: "In committee", committee: to, referredAt: todayISO(), ...clear }, `Referred to the ${to}`, who);
+    return `Referred to the ${to}.`;
   }
-  for (const s of secs) if (s.lines.length) s.lines = carryMarks(s.lines.join("\n")).split("\n");
-  return secs;
-}
-export const serializeAct = secs => secs.map(s => `<!--sec ${s.n}${s.repealed ? " repealed" : ""}${s.hist ? ` hist="${s.hist.replace(/"/g, "'")}"` : ""}-->\n${s.lines.join("\n")}`).join("\n\n") + "\n";
-const secKey = n => { const m = String(n).match(/^(\d+)(.*)$/); return m ? [Number(m[1]), m[2]] : [1e9, String(n)]; };
-const secCmp = (a, b) => { const [x, xs] = secKey(a), [y, ys] = secKey(b); return x - y || xs.localeCompare(ys); };
-
-/* Bill body -> public act sections (final text only). Everything before the first "Sec." and directive lines are dropped. */
-export function billToActMd(md, { year, number, date }) {
-  const secs = []; let cur = null;
-  for (const b of blocks(md)) {
-    if (b.k === "dir" || b.k === "chapter") continue;
-    if (b.k === "p" && b.sec) { cur = { n: b.sec, hist: `${year} PA ${number}, Eff. ${fullDate(date)}`, repealed: false, lines: [] }; secs.push(cur); }
-    if (b.k === "p" && cur) cur.lines.push(serializeRuns(cleanRuns(b.runs)));
+  if (key === "untable") {
+    await commit(coll, r, { status: c ? "In committee" : "Introduced", tabledReason: "", ...clear }, "Taken from the table", who);
+    return "Taken from the table.";
   }
-  return serializeAct(secs);
-}
-
-/* Apply one directive from an amending act to a public act's markdown. Returns { md, ok }. */
-export function applyDirective(actMd, d, { year, number, date }) {
-  const secs = parseAct(actMd), i = secs.findIndex(s => s.n === d.sec), eff = fullDate(date);
-  const body = lines => {
-    const ls = lines.filter(Boolean).slice();
-    if (!ls.length) ls.push(`**Sec. ${d.sec}.**`);
-    else if (SECSTART.test(runsText(parseInline(ls[0])))) { const r = parseInline(ls[0]); let done = false; ls[0] = serializeRuns(r.map(x => { if (done) return x; const m = x.t.match(/^(\s*)Sec\.\s*\d+[A-Za-z]*\./); if (!m) return x; done = true; return { ...x, t: x.t.replace(/Sec\.\s*\d+[A-Za-z]*\./, `Sec. ${d.sec}.`) }; })); }
-    else ls[0] = `**Sec. ${d.sec}.** ` + ls[0];
-    return ls;
-  };
-  if (d.op === "repeal") {
-    if (i < 0) return { md: actMd, ok: false };
-    secs[i] = { ...secs[i], repealed: true, lines: [], hist: [secs[i].hist, `Rep. ${year} PA ${number}, Eff. ${eff}`].filter(Boolean).join("; ") };
-  } else if (d.op === "amend") {
-    if (i < 0) return { md: actMd, ok: false };
-    secs[i] = { ...secs[i], repealed: false, lines: body(d.lines), hist: [secs[i].hist, `Am. ${year} PA ${number}, Eff. ${eff}`].filter(Boolean).join("; ") };
-  } else {
-    if (i >= 0) return { md: actMd, ok: false };
-    secs.push({ n: d.sec, repealed: false, lines: body(d.lines), hist: `Add. ${year} PA ${number}, Eff. ${eff}` });
-    secs.sort((a, b) => secCmp(a.n, b.n));
+  if (key === "none") {
+    if (!confirm(`Record that the ${c} took no action on this ${word.toLowerCase()}?`)) return null;
+    await commit(coll, r, { noAction: true, canDischarge: true }, `The ${c} took no action`, who);
+    return "Recorded. A motion to discharge the committee can now be offered.";
   }
-  return { md: serializeAct(secs), ok: true };
+  if (REPORTS[key]) {
+    const def = REPORTS[key]; let ver = null, target = null;
+    if (def.ver) {
+      const list = (r.docLinks || []).filter(l => String(l.label).startsWith(def.ver));
+      if (!list.length) throw new Error(`There is no ${def.ver === "Amended" ? "amended" : "substitute"} version on file yet. Write one first (Documents tab), then report it.`);
+      const id = list.length === 1 ? list[0].id : await chooseModal({ title: `Which ${def.ver === "Amended" ? "amended" : "substitute"} version?`, label: "Version", options: list.map(l => ({ value: l.id, label: l.label })), value: list[list.length - 1].id });
+      if (!id) return null; ver = list.find(l => l.id === id);
+    }
+    if (def.refer) {
+      target = await chooseModal({ title: "Refer to which committee?", label: "Committee", options: COMMITTEES.filter(x => x !== c).map(x => ({ value: x, label: x })) });
+      if (!target) return null;
+    }
+    const v = await voteModal({ title: `Committee vote: report ${word} No. ${r.number}`, sub: `${c}. A majority of the members serving is needed to report.`, voters: members(), ruleText: "a majority of the committee members serving" });
+    if (!v) return null;
+    const vr = rec("committee", "Motion to report", v, c);
+    if (!v.passed) {
+      await commit(coll, r, { votes: votes(vr), reportFailed: true, canDischarge: true }, `Motion to report from the ${c} failed; yeas ${v.y}, nays ${v.n}`, who);
+      return "The motion did not get a majority of the committee, so it was not reported. A motion to discharge the committee can now be offered.";
+    }
+    const S = (r.docLinks || []).filter(l => String(l.label).startsWith("Substitute")).pop();
+    const recLine = key === "fav" ? "Reported with favorable recommendation"
+      : key === "amd" ? `Reported with recommendation as ${short(ver.label)}${S ? " in lieu of " + short(S.label) : ""}`
+      : key === "sub" ? `Reported with the recommendation that ${short(ver.label)} be adopted`
+      : key === "norec" ? "Reported without recommendation"
+      : key === "amdnorec" ? `Reported with amendments (${short(ver.label)}) but without recommendation`
+      : `Reported with the recommendation that the bill be referred to the ${target}`;
+    const head = `Reported from the ${c}; ${tallyText(v)}`;
+    const base = { votes: votes(vr), ...clear, reportedFrom: c, ...(ver ? { passedVersion: ver.id } : {}) };
+    if (def.floor) { await commit(coll, r, { ...base, status: "Floor vote", ...floorPatch(env) }, [head, recLine, floorLine(env)], who); return "Reported. It is now on the floor calendar."; }
+    if (def.table) { await commit(coll, r, { ...base, status: "Tabled", tabledReason: "Reported without recommendation" }, [head, recLine, "Tabled"], who); return "Reported without recommendation, so it was tabled."; }
+    await commit(coll, r, { ...base, committee: target, referredAt: todayISO() }, [head, recLine, `Referred to the ${target}`], who);
+    return `Referred to the ${target}.`;
+  }
+  if (key === "notreport") {
+    const v = await voteModal({ title: `Vote on reporting ${word} No. ${r.number}`, sub: `${c}. Mark how each member voted on the motion to report it out.`, voters: members(), ruleText: "a majority of the committee members serving" });
+    if (!v) return null;
+    if (v.passed) throw new Error("A majority voted to report it. Use one of the report options instead.");
+    await commit(coll, r, { votes: votes(rec("committee", "Motion to report", v, c)), reportFailed: true, canDischarge: true }, `The ${c} voted not to report; yeas ${v.y}, nays ${v.n}`, who);
+    return "Recorded. A motion to discharge the committee can now be offered.";
+  }
+  if (key === "discharge") {
+    const v = await voteModal({ title: `Motion to discharge the ${c}`, sub: "Needs a majority of the members elected and serving.", voters: env.people, ruleText: "a majority of the members elected and serving", mover: { label: "Motion offered by", options: env.people } });
+    if (!v) return null;
+    const vr = rec("discharge", "Motion to discharge", v, c);
+    if (!v.passed) { await commit(coll, r, { votes: votes(vr) }, `${motionBy(`Motion to discharge the ${c}`, v)}; ${tallyText(v)}`, who); return "The motion to discharge failed."; }
+    await commit(coll, r, { votes: votes(vr), status: "Floor vote", ...clear, ...floorPatch(env) }, [`${motionBy(`Motion to discharge the ${c}`, v)}; ${tallyText(v)}`, floorLine(env)], who);
+    return "Discharged. It is now on the floor calendar.";
+  }
+  if (key === "immcons") {
+    const v = await voteModal({ title: "Motion for immediate consideration", sub: "Needs two-thirds of the members elected and serving.", voters: env.people, rule: twoThirds, ruleText: "two-thirds of the members elected and serving", mover: { label: "Motion offered by", options: env.people } });
+    if (!v) return null;
+    await commit(coll, r, { votes: votes(rec("immediate consideration", "Motion for immediate consideration", v)), immediateConsideration: v.passed || !!r.immediateConsideration }, `${motionBy("Motion for immediate consideration", v)}; ${tallyText(v)}`, who);
+    return v.passed ? "Immediate consideration approved." : "The motion failed.";
+  }
+  if (key === "floor") {
+    const v = await voteModal({ title: `Floor vote: ${word} No. ${r.number}`, sub: r.title, voters: env.people, ruleText: "a majority of the members elected and serving" });
+    if (!v) return null;
+    const vr = rec("floor", res ? "Adoption" : "Passage", v);
+    const lines = [`Read during floor vote; ${tallyText(v)}`, v.passed ? `${res ? "Adopted" : "Passed"} by the Legislature` : "Failed on the floor"];
+    await commit(coll, r, { votes: votes(vr), status: v.passed ? FINAL : "Defeated" }, lines, who);
+    return v.passed ? `${res ? "Adopted" : "Passed"}.` + (res ? "" : " Next: present it to the Governor.") : "It failed on the floor.";
+  }
+  if (key === "immediate") {
+    const v = await voteModal({ title: "Motion for immediate effect", sub: "Needs two-thirds of the members elected and serving.", voters: env.people, rule: twoThirds, ruleText: "two-thirds of the members elected and serving", mover: { label: "Motion offered by", options: env.people } });
+    if (!v) return null;
+    await commit(coll, r, { votes: votes(rec("immediate effect", "Motion for immediate effect", v)), immediateEffect: v.passed || !!r.immediateEffect }, `${motionBy("Motion for immediate effect", v)}; ${tallyText(v)}`, who);
+    return v.passed ? "Immediate effect approved." : "The motion failed.";
+  }
+  if (key === "present") {
+    await commit(coll, r, { presentedDate: todayISO() }, "Presented to Governor", who);
+    return "Presented to the Governor.";
+  }
+  if (key === "moveSession") {
+    const list = floorSessions(env).filter(e => e.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date));
+    if (!list.length) throw new Error("There are no upcoming sessions. Schedule one on the Sessions page.");
+    const id = await chooseModal({ title: "Move to which session?", label: "Session", options: list.map(e => ({ value: e._id, label: `${longDate(e.date)}${e.time ? " " + e.time : ""} · ${e.sessionType || "Regular"}` })), value: r.floorSession });
+    if (!id) return null; const s = list.find(e => e._id === id);
+    await commit(coll, r, { floorDate: s.date, floorSession: s._id }, `Rescheduled for reading on ${longDate(s.date)}`, who);
+    return "Moved.";
+  }
+  throw new Error("Unknown action.");
 }
 
-export function actHtml(d) {
-  const secs = parseAct(d.md), amended = (d.amendedBy || []);
-  const bodyOf = s => s.repealed ? `<p class="act-p"><b>Sec. ${esc(s.n)}.</b> Repealed.</p>` : s.lines.map(l => paraHtml(l, "act-p")).join("");
-  return `<article class="doc act">
-    <div class="act-banner"><b>Current version</b>${amended.length ? ` · includes ${amended.length} amendment${amended.length === 1 ? "" : "s"}` : " · no amendments"}${d.updatedThrough ? ` · through ${esc(fullDate(d.updatedThrough))}` : ""}</div>
-    <div class="act-grid">
-      <nav class="act-toc"><b>Sections</b>${secs.map(s => `<a href="#sec-${esc(s.n)}" class="${s.repealed ? "rep" : ""}">${esc(s.n)}</a>`).join("")}</nav>
-      <div class="act-main">
-        <div class="act-no">Act ${esc(d.actNumber || "")} of ${esc(d.year || "")}</div>
-        <h1 class="act-name">${esc((d.title || "").toUpperCase())}</h1>
-        <p class="act-an">${esc(actSentence(d))}</p>
-        <p class="act-enact"><i>The People of the State of Michigan enact:</i></p>
-        ${secs.map(s => `<section id="sec-${esc(s.n)}" class="act-sec">${bodyOf(s)}${s.hist ? `<div class="act-hist"><b>History:</b> ${esc(s.hist)}.</div>` : ""}</section>`).join("")}
-        ${amended.length ? `<div class="act-amends"><h3>Amendment history</h3><ul>${amended.map(a => `<li><a href="#act-${esc(a.act)}">${esc(a.year || "")} PA ${esc(a.act)}</a> (Bill No. ${esc(a.bill || "")}) — ${esc(a.summary || "")}${a.date ? ", effective " + esc(fullDate(a.date)) : ""}</li>`).join("")}</ul></div>` : ""}
-      </div>
-    </div></article>`;
+/* ---------------------------------------------------------------- panels */
+export function panelHtml(r, env, { acct, admin, coll }) {
+  const res = coll === "resolutions", id = esc(r._id), today = todayISO();
+  const b = (k, label, kind = "outline", extra = "") => `<button class="btn btn-${kind} btn-sm" data-act="proc" data-k="${k}" ${extra}>${esc(label)}</button>`;
+  const wrap = inner => `<div class="proc" data-id="${id}">${inner}</div>`;
+  const s = r.status, c = r.committee;
+  const flags = [r.reportFailed && "Not reported", r.noAction && "No action taken", r.immediateEffect && "Immediate effect", r.immediateConsideration && "Immediate consideration"].filter(Boolean).map(f => `<span class="badge b-amber">${esc(f)}</span>`).join(" ");
+
+  if (s === "Introduced") {
+    const rec = r.recommendedCommittee || "", due = r.introducedDate ? new Date(r.introducedDate + "T12:00:00") : null;
+    if (due) due.setDate(due.getDate() + REF_DAYS);
+    if (!admin) return wrap(`<div class="proc-info">Waiting for the Speaker to refer it to a committee${rec ? `. Recommended: <b>${esc(rec)}</b>` : ""}.</div>`);
+    return wrap(`<div class="proc-row"><b class="nx">Refer</b><select class="bar-sel sel-com">${COMMITTEES.map(x => `<option ${x === (rec || c) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>${b("refer", "Refer to committee", "primary")}</div>
+      ${rec && due ? `<div class="proc-note">If it is not referred by ${esc(longDate(due.toISOString().slice(0, 10)))}, it goes to the recommended committee (${esc(rec)}).</div>` : ""}`);
+  }
+  if (s === "In committee") {
+    const up = hearingsFor(env, r).find(h => h.date >= today), n = (rosterOf(env, c).members || []).length;
+    const info = `<div class="proc-info"><b>${esc(c || "No committee")}</b> · ${up ? `Hearing ${esc(longDate(up.date))}${up.time ? " at " + esc(up.time) : ""}${up.location ? ", " + esc(up.location) : ""}` : "No hearing scheduled"} ${flags}</div>`;
+    if (!canAct(env, r, acct, admin)) return wrap(info + `<div class="proc-note">Committee action is recorded by the chair, the vice chair or the Speaker.</div>`);
+    return wrap(`${info}<div class="proc-note">Reporting needs a majority of the committee's ${n || "serving"} members.</div>
+      <div class="proc-grid">${b("fav", "Report with favorable recommendation")}${b("amd", "Report with amendments, favorable recommendation")}${b("sub", "Report with recommendation that a substitute be adopted")}${b("norec", "Report without recommendation (tables it)")}${b("amdnorec", "Report with amendments, without recommendation")}${b("refer2", "Report with recommendation to refer to another committee")}${b("none", "Take no action")}${b("notreport", "Vote not to report out of committee")}</div>
+      ${admin && r.canDischarge ? `<div class="proc-row"><b class="nx">Discharge</b><span class="proc-note" style="margin:0">The committee did not report it.</span>${b("discharge", "Motion to discharge the committee", "primary")}</div>` : ""}`);
+  }
+  if (s === "Tabled") {
+    const can = admin || (c && canAct(env, r, acct, admin));
+    return wrap(`<div class="proc-info"><b>Tabled</b>${r.tabledReason ? " · " + esc(r.tabledReason) : ""}</div>${can ? `<div class="proc-row">${b("untable", "Take from the table", "primary")}</div>` : ""}`);
+  }
+  if (s === "Floor vote") {
+    const sess = r.floorSession ? env.events.find(e => e._id === r.floorSession) : null;
+    const when = r.floorDate ? `Scheduled for reading on <b>${esc(longDate(r.floorDate))}</b>${sess && sess.sessionType && sess.sessionType !== "Regular" ? ` (${esc(sess.sessionType)} session)` : ""}` : "Not scheduled yet. It will be placed on the next regular session.";
+    return wrap(`<div class="proc-info">${when} ${flags}</div>${admin ? `<div class="proc-row">${b("floor", "Record the floor vote", "primary")}${b("immcons", "Motion for immediate consideration")}${b("moveSession", "Change session")}</div>` : `<div class="proc-note">The Speaker's office records the floor vote.</div>`}`);
+  }
+  if (s === "Awaiting governor" && !res) {
+    const steps = `<div class="proc-info">Passed by the Legislature ${flags}${r.presentedDate ? ` · Presented to the Governor ${esc(longDate(r.presentedDate))}` : ""}</div>`;
+    if (!admin) return wrap(steps);
+    return wrap(`${steps}<div class="proc-row">${r.presentedDate ? `<button class="btn btn-primary btn-sm" data-act="startEnact">The Governor signed it</button><button class="btn btn-danger btn-sm" data-act="veto">The Governor vetoed it</button>` : b("present", "Present to the Governor", "primary")}${r.immediateEffect ? "" : b("immediate", "Motion for immediate effect")}</div>`);
+  }
+  return "";
 }
 
-/* A proposal or draft (private) shaped like a bill document so it can be previewed. */
-export const fromDraft = x => ({
-  type: "bill", kind: /resolution/i.test(x.type || x.kind || "") ? "resolution" : "bill", number: x.number || "", date: x.date || "",
-  sponsors: x.sponsors || x.sponsorName || x.ownerName || "", committee: x.committee || "", action: x.action || "create",
-  title: x.actTitle ?? x.title ?? "", target: x.target || "", purpose: x.purpose || x.description || "", md: x.md || ""
-});
+export function votesHtml(r) {
+  const v = r.votes || []; if (!v.length) return "";
+  return `<div class="sec"><h3 class="sub">Recorded votes</h3>${v.map(x => `<details class="votelog"><summary><b>${esc(x.motion)}</b>${x.committee ? " · " + esc(x.committee) : ""}${x.mover ? " · by " + esc(x.mover) : ""} · ${esc(longDate(x.date))} · ${x.y}–${x.n} <span class="badge ${x.passed ? "b-green" : "b-red"}">${x.passed ? "Passed" : "Failed"}</span></summary>${[["Yea", x.yeas], ["Nay", x.nays], ["Abstain", x.abstain], ["Absent", x.absent]].filter(([, a]) => a && a.length).map(([l, a]) => `<p><b>${l}:</b> ${a.map(esc).join(", ")}</p>`).join("") || '<p class="dim">Names were not recorded for this vote.</p>'}</details>`).join("")}</div>`;
+}
 
-export const renderDoc = d => d.type === "enrolled" ? enrolledHtml(d) : d.type === "act" ? actHtml(d) : billHtml(d);
-export const docTitle = d => {
-  const w = d.kind === "resolution" ? "Resolution" : "Bill";
-  return d.type === "enrolled" ? `Enrolled ${w} No. ${d.number}` : d.type === "act" ? `Public Act ${d.actNumber} of ${d.year}` : `${d.type === "substitute" || d.type === "amended" ? d.label + " — " : ""}${w} No. ${d.number || "(draft)"}`;
-};
+/* Floor items that have no (valid) session yet get the next regular one. Returns how many moved. */
+export async function reslot(who) {
+  const [events, bills, resolutions] = await Promise.all([load("calendarEvents", true), load("bills", true), load("resolutions", true)]);
+  const env = { events }, s = nextRegular(env); if (!s) return 0;
+  const ok = new Set(floorSessions(env).map(e => e._id)), today = todayISO(), batch = writeBatch(db); let n = 0;
+  for (const [coll, rows] of [["bills", bills], ["resolutions", resolutions]]) for (const r of rows) {
+    if (r.status !== "Floor vote" || (r.floorSession && ok.has(r.floorSession) && r.floorDate >= today)) continue;
+    batch.update(doc(db, coll, r._id), { floorDate: s.date, floorSession: s._id, history: [...asList(r.history), dated(`Scheduled for reading on ${longDate(s.date)}`)], ...stamp(who) }); n++;
+  }
+  if (n) { await batch.commit(); invalidate("bills", "resolutions"); }
+  return n;
+}
 
-/* Scale a rendered .bp page to fit its container (pages are laid out at 612x792). */
-export function fitPages(root) {
-  const apply = () => root.querySelectorAll(".bp-fit").forEach(f => {
-    const k = Math.min(1, f.parentElement.clientWidth / 612 || 1);
-    f.style.height = 792 * k + "px"; f.style.width = 612 * k + "px"; f.firstElementChild.style.transform = `scale(${k})`;
+/* ================================================================ floor session proceedings */
+
+const now = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const strip = l => String(l).replace(/ — [A-Z][a-z]{2} \d{1,2}, \d{4}$/, "");
+const blank = () => ({ status: "Not started", log: [], present: [], absent: [], excused: [], quorum: false });
+export const getRun = e => ({ ...blank(), ...(e.run || {}), log: [...asList((e.run || {}).log)] });
+export const runBadge = e => { const s = getRun(e).status; return s === "Not started" ? "" : `<span class="badge ${s === "In session" ? "b-green" : s === "Recess" ? "b-amber" : "b-gray"}">${esc(s)}</span>`; };
+const add = (run, section, text, extra = {}) => run.log.push({ t: now(), section, text, ...extra });
+const isSelect = n => SPECIAL_COMMITTEES.includes(n);
+
+const MOTIONS = [
+  { k: "Motion to recess", rule: "maj", effect: "recess" }, { k: "Motion to adjourn", rule: "maj", effect: "adjourn" },
+  { k: "Motion to suspend the rules", rule: "2/3" }, { k: "Motion to table", rule: "maj" }, { k: "Motion to postpone", rule: "maj" },
+  { k: "Motion to reconsider", rule: "maj" }, { k: "Motion to excuse a member", rule: "maj", effect: "excuse" },
+  { k: "Motion for a call of the Legislature", rule: "maj" }, { k: "Appeal of the decision of the chair", rule: "maj" }, { k: "Other motion", rule: "maj" }
+];
+const NO_QUORUM_OK = ["Motion to recess", "Motion to adjourn", "Motion for a call of the Legislature", "Motion to excuse a member"];
+const MSG_FROM = ["Governor", "Senate", "Secretary of State", "Attorney General", "Other"];
+
+/* ---------------------------------------------------------------- dialogs */
+function formModal({ title, sub = "", fields, ok = "Save" }) {
+  return new Promise(resolve => {
+    const opt = (o, val) => { const v = typeof o === "string" ? o : o.value, l = typeof o === "string" ? o : o.label; return `<option value="${esc(v)}" ${v === val ? "selected" : ""}>${esc(l)}</option>`; };
+    const bg = modal(`<h3>${esc(title)}</h3>${sub ? `<p class="lead">${esc(sub)}</p>` : ""}${fields.map(f => `<div class="field"><label>${esc(f.label)}${f.req ? " *" : ""}</label>${
+      f.type === "select" ? `<select id="f_${f.id}">${f.options.map(o => opt(o, f.value)).join("")}</select>`
+      : f.type === "textarea" ? `<textarea id="f_${f.id}" rows="3">${esc(f.value || "")}</textarea>`
+      : `<input id="f_${f.id}" value="${esc(f.value || "")}">`}${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>`).join("")}
+      <div class="form-actions"><button class="btn btn-primary" id="fmGo">${esc(ok)}</button><button class="btn btn-outline" id="fmX">Cancel</button></div>`);
+    const done = v => { bg.remove(); resolve(v); };
+    bg.querySelector("#fmX").onclick = () => done(null);
+    bg.addEventListener("mousedown", e => { if (e.target === bg) done(null); });
+    bg.querySelector("#fmGo").onclick = () => {
+      const out = {}; for (const f of fields) { out[f.id] = bg.querySelector("#f_" + f.id).value.trim(); if (f.req && !out[f.id]) return alert(`${f.label} is required.`); }
+      done(out);
+    };
   });
-  apply(); window.addEventListener("resize", apply); return apply;
+}
+
+function attendanceModal(people, prev, need) {
+  return new Promise(resolve => {
+    const st = n => prev.present.includes(n) ? "present" : prev.excused.includes(n) ? "excused" : prev.absent.includes(n) ? "absent" : "";
+    const bg = modal(`<div class="vote-modal"><h3>Roll call</h3><p class="lead">Mark each member. A quorum is a majority of the members elected and serving: <b>${need}</b> of ${people.length}.</p>
+      <div class="vote-need" id="aNeed"></div>
+      <div class="vote-tools"><button type="button" class="btn btn-outline btn-sm" data-all="present">Everyone present</button><button type="button" class="btn btn-outline btn-sm" data-all="">Clear</button></div>
+      <div class="vote-list">${people.map((n, i) => `<div class="vote-row"><span class="vn">${esc(n)}</span><span class="vopts">${[["present", "Present", "y"], ["absent", "Absent", "x"], ["excused", "Excused", "a"]].map(([k, l, c]) => `<label class="vopt"><input type="radio" name="a${i}" value="${k}" ${st(n) === k ? "checked" : ""}><span class="${c}">${l}</span></label>`).join("")}</span></div>`).join("")}</div>
+      <div class="form-actions"><button class="btn btn-primary" id="aGo">Record attendance</button><button class="btn btn-outline" id="aX">Cancel</button></div></div>`);
+    const read = () => { const o = { present: [], absent: [], excused: [] }; people.forEach((n, i) => { const c = bg.querySelector(`input[name=a${i}]:checked`); (o[c ? c.value : "absent"]).push(n); }); return o; };
+    const upd = () => { const r = read(); bg.querySelector("#aNeed").innerHTML = `<b>${r.present.length}</b> present · ${r.absent.length} absent · ${r.excused.length} excused &nbsp;<span class="badge ${r.present.length >= need ? "b-green" : "b-red"}">${r.present.length >= need ? "Quorum" : "No quorum"}</span>`; };
+    bg.addEventListener("change", upd);
+    bg.addEventListener("click", e => { const a = e.target.closest("[data-all]"); if (!a) return; people.forEach((_, i) => { const r = a.dataset.all ? bg.querySelector(`input[name=a${i}][value=${a.dataset.all}]`) : null; if (r) r.checked = true; else bg.querySelectorAll(`input[name=a${i}]`).forEach(x => x.checked = false); }); upd(); });
+    const done = v => { bg.remove(); resolve(v); };
+    bg.querySelector("#aX").onclick = () => done(null);
+    bg.querySelector("#aGo").onclick = () => done(read());
+    upd();
+  });
+}
+
+/* ---------------------------------------------------------------- page */
+function floorHtml(e, c) {
+  const { env, items, admin, acct, agendaHtml, cardHtml } = c, run = getRun(e), open = isOpen(e);
+  const total = env.people.length, need = total ? majority(total) : 0;
+  const started = run.status !== "Not started", live = run.status === "In session" && run.quorum && admin;
+  if (!open) return "";
+  if (!admin) return `<div class="card"><h2>Proceedings</h2>${logHtml(run)}</div>`;
+  const dis = live ? "" : "disabled";
+  const btn = (act, label, kind = "outline", extra = "", d = dis) => `<button class="btn btn-${kind} btn-sm" data-act="${act}" ${extra} ${d}>${esc(label)}</button>`;
+  const ob = (n, title, body, note = "") => `<div class="ob"><div class="ob-h"><span class="ob-n">${n}</span><b>${esc(title)}</b></div>${note ? `<div class="proc-note">${note}</div>` : ""}<div class="ob-b">${body}</div></div>`;
+  const ctl = run.status === "Not started" ? btn("f_call", "Call to order", "primary", "", "")
+    : run.status === "In session" ? `${btn("f_roll", run.present.length ? "Update attendance" : "Take attendance", "primary", "", "")}${btn("f_recess", "Motion to recess", "outline", "", "")}${btn("f_adjourn", "Motion to adjourn", "danger", "", "")}`
+    : run.status === "Recess" ? btn("f_reconvene", "Reconvene", "primary", "", "") : "";
+  const quorumBox = !started ? "" : run.quorum ? `<div class="msg ok" style="margin:.6rem 0">Quorum established: ${run.present.length} of ${total} members present (${need} needed).</div>`
+    : run.present.length || run.absent.length ? `<div class="msg err" style="margin:.6rem 0">No quorum: ${run.present.length} of ${total} present, ${need} needed. Only a motion to recess, adjourn or for a call of the Legislature is in order.</div>` : `<div class="msg info" style="margin:.6rem 0">Take attendance to establish a quorum before any business.</div>`;
+  const reported = n => items.filter(x => x.status === "In committee" && x.committee === n);
+  const comList = sel => COMMITTEES.filter(n => isSelect(n) === sel).map(n => { const b = reported(n); return `<details data-k="${esc(n)}" ${c.openSet.has(n) ? "open" : ""}><summary><b>${esc(n)}</b> · ${b.length} bill${b.length === 1 ? "" : "s"} in committee</summary>${b.length ? b.map(x => cardHtml(x, "Committee reports", live)).join("") : '<div class="empty-state" style="padding:.6rem 0">No bills in this committee.</div>'}</details>`; }).join("");
+  const intro = items.filter(x => x.status === "Introduced");
+  const section = (n, title, b, note) => ob(n, title, b, note);
+  return `<div class="card"><h2>Session</h2>
+      <dl class="facts"><div><dt>Status</dt><dd>${runBadge(e) || '<span class="badge b-gray">Not started</span>'}</dd></div>${run.presiding ? `<div><dt>Presiding</dt><dd>${esc(run.presiding)}</dd></div>` : ""}${run.calledAt ? `<div><dt>Called to order</dt><dd>${esc(run.calledAt)}</dd></div>` : ""}</dl>
+      ${quorumBox}<div class="proc-row">${ctl}</div>${run.status === "Adjourned" ? `<div class="msg info" style="margin:.6rem 0">This session has adjourned. The proceedings below are the record.</div>` : ""}</div>
+    ${started && run.status !== "Adjourned" ? `<div class="card"><h2>Order of business</h2>${live ? "" : `<div class="msg info" style="margin:0 0 .8rem">${run.status === "Recess" ? "The session is in recess." : "Business can't be transacted until a quorum is present."}</div>`}
+      ${section(1, "Invocation and Pledge of Allegiance", btn("f_prayer", "Record invocation and pledge"))}
+      ${section(2, "Journal", btn("f_journal", "Approve the journal"))}
+      ${section(3, "Messages from the Governor", btn("f_msg", "Add a message", "outline", 'data-from="Governor"'), "Appointments, vetoes, notices of signing and orders.")}
+      ${section(4, "Other messages and communications", btn("f_msg", "Add a communication", "outline", 'data-from="Senate"'))}
+      ${section(5, "Introduction and referral of bills", intro.length ? intro.map(x => cardHtml(x, "Introduction of bills", live)).join("") : '<div class="proc-note">No bills are waiting for referral.</div>')}
+      ${section(6, "Reports of standing committees", comList(false), "Open a committee to report a bill, take no action, or move to discharge.")}
+      ${section(7, "Reports of special committees", comList(true))}
+      ${section(8, "Motions and resolutions", `<div class="proc-row">${btn("f_motion", "Offer a motion", "primary")}${btn("f_poo", "Point of order")}</div>`)}
+      ${section(9, "Third reading and floor votes", agendaHtml(live))}
+      ${section(10, "Announcements", btn("f_announce", "Add an announcement"))}</div>` : (run.status === "Not started" ? `<div class="card"><h2>Agenda</h2>${agendaHtml(false)}</div>` : "")}
+    <div class="card"><div class="bar"><h2>Proceedings</h2><span class="grow"></span>${started ? btn("f_note", "Add a note", "outline", "", "") : ""}</div>${logHtml(run)}</div>`;
+}
+function logHtml(run) {
+  if (!run.log.length) return '<div class="empty-state">Nothing has been recorded yet.</div>';
+  return `<div class="plog">${run.log.map(l => { const names = [["Present", l.present], ["Absent", l.absent], ["Excused", l.excused], ["Yea", l.yeas], ["Nay", l.nays], ["Abstain", l.abstain]].filter(([, a]) => a && a.length);
+    return `<div class="pl"><span class="pt">${esc(l.t || "")}</span><div><span class="ps">${esc(l.section || "")}</span> ${esc(l.text)}${names.length ? `<details class="votelog"><summary>Names</summary>${names.map(([k, a]) => `<p><b>${k}:</b> ${a.map(esc).join(", ")}</p>`).join("")}</details>` : ""}</div></div>`; }).join("")}</div>`;
+}
+
+/* ---------------------------------------------------------------- actions */
+function floorHandlers(api) {
+  const { me, flash } = api;
+  const people = () => api.env().people, E = () => api.cur(), R = () => getRun(E());
+  const save = async (run, msg) => {
+    const batch = writeBatch(db); batch.update(doc(db, "calendarEvents", E()._id), { run: JSON.parse(JSON.stringify(run)), ...stamp(me) });
+    await batch.commit(); invalidate("calendarEvents"); await api.refresh(msg);
+  };
+  const wrap = fn => async b => { b.disabled = true; try { await fn(b); } catch (err) { console.error(err); flash(err.code === "permission-denied" ? "You don't have permission to do that." : err.message, "err"); } finally { if (b.isConnected) b.disabled = false; } };
+  const presentNames = () => { const r = R(); return people().filter(n => r.present.includes(n)); };
+  const pn = [{ value: "", label: "—" }];
+  const peopleOpts = () => [...pn, ...people()];
+
+  async function roll() {
+    const run = R(), ppl = people(); if (!ppl.length) throw new Error("No legislators were found.");
+    const need = majority(ppl.length), r = await attendanceModal(ppl, run, need); if (!r) return;
+    Object.assign(run, r); run.quorum = r.present.length >= need;
+    add(run, "Roll call", `${r.present.length} members present, ${r.absent.length} absent${r.excused.length ? `, ${r.excused.length} excused` : ""}. ${run.quorum ? "A quorum is present." : "No quorum is present."}`, { present: r.present, absent: r.absent, excused: r.excused });
+    await save(run, run.quorum ? "Quorum established." : "No quorum yet.");
+  }
+  async function motion(only) {
+    const run = R(), list = only ? MOTIONS.filter(m => m.k === only) : MOTIONS.filter(m => run.quorum || NO_QUORUM_OK.includes(m.k));
+    const v = await formModal({ title: only || "Offer a motion", ok: "Continue", fields: [
+      only ? null : { id: "type", label: "Motion", type: "select", options: list.map(m => m.k) },
+      { id: "by", label: "Offered by", type: "select", options: peopleOpts(), req: true },
+      { id: "second", label: "Supported by", type: "select", options: peopleOpts() },
+      { id: "member", label: "Member (when excusing a member)", type: "select", options: peopleOpts() },
+      { id: "text", label: only === "Motion to recess" ? "Recess until" : "Details", type: "textarea", hint: only ? "" : "The text of the motion, if any." },
+      { id: "method", label: "How it was decided", type: "select", options: ["Voice vote", "Roll call"] },
+      { id: "result", label: "Result (voice vote)", type: "select", options: ["Agreed to", "Not agreed to"] }].filter(Boolean) });
+    if (!v) return;
+    const t = MOTIONS.find(m => m.k === (only || v.type)); let vote = null, passed;
+    if (v.method === "Roll call") {
+      const two = t.rule === "2/3";
+      setPreset([...run.absent, ...run.excused]);
+      try { vote = await voteModal({ title: t.k, sub: v.text, voters: two ? people() : presentNames(), rule: two ? twoThirds : majority, ruleText: two ? "two-thirds of the members elected and serving" : "a majority of the members present" }); } finally { setPreset([]); }
+      if (!vote) return; passed = vote.passed;
+    } else passed = v.result === "Agreed to";
+    const text = `${t.k} by ${v.by}${v.second ? `, supported by ${v.second}` : ""}${v.member ? ` (${v.member})` : ""}${v.text ? ` — ${v.text}` : ""}; ${passed ? "agreed to" : "not agreed to"}${vote ? `; yeas ${vote.y}, nays ${vote.n}` : " (voice vote)"}`;
+    add(run, "Motions", text, vote ? { yeas: vote.yeas, nays: vote.nays, abstain: vote.abstain, absent: vote.absent } : {});
+    if (passed && t.effect === "excuse" && v.member) { run.excused = [...new Set([...run.excused, v.member])]; run.absent = run.absent.filter(n => n !== v.member); run.present = run.present.filter(n => n !== v.member); }
+    if (passed && t.effect === "recess") { run.status = "Recess"; run.recessUntil = v.text || ""; add(run, "Recess", `The ${E().sessionType === "Regular" || !E().sessionType ? "Legislature" : "session"} recessed${v.text ? " until " + v.text : ""}`); }
+    if (passed && t.effect === "adjourn") await adjourn(run);
+    else await save(run, passed ? "Motion agreed to." : "Motion not agreed to.");
+  }
+  async function adjourn(run) {
+    const e = E(), env = api.env(), next = nextRegular(env, addDays(e.date, 1)), left = api.items().filter(x => x.status === "Floor vote" && x.floorSession === e._id);
+    run.status = "Adjourned"; run.adjournedAt = now();
+    const batch = writeBatch(db);
+    if (left.length) { for (const x of left) batch.update(doc(db, x._coll, x._id), { floorDate: next ? next.date : "", floorSession: next ? next._id : "", history: [...asList(x.history), dated(next ? `Rescheduled for reading on ${longDate(next.date)}` : "Floor vote carried over; to be scheduled at the next regular session")], ...stamp(me) });
+      add(run, "Unfinished business", `${left.length} item${left.length === 1 ? "" : "s"} carried over${next ? " to " + longDate(next.date) : " to the next regular session"}`); }
+    add(run, "Adjournment", `Adjourned at ${run.adjournedAt}${next ? `. Next regular session: ${longDate(next.date)}` : ""}`);
+    batch.update(doc(db, "calendarEvents", e._id), { run: JSON.parse(JSON.stringify(run)), ...stamp(me) }); await batch.commit(); invalidate("calendarEvents", "bills", "resolutions"); await api.refresh("The session adjourned.");
+  }
+
+  return {
+    f_call: wrap(async () => {
+      const run = R(), pres = api.presiding(), v = await formModal({ title: "Call the session to order", ok: "Call to order", fields: [
+        { id: "by", label: "Presiding officer", type: "select", options: pres.options, value: pres.def, req: true }, { id: "time", label: "Time", value: now(), req: true }] });
+      if (!v) return;
+      run.status = "In session"; run.presiding = v.by; run.calledAt = v.time; add(run, "Call to order", `Called to order by ${v.by} at ${v.time}`);
+      await save(run); await roll();
+    }),
+    f_roll: wrap(roll),
+    f_reconvene: wrap(async () => { const run = R(); run.status = "In session"; add(run, "Recess", `Reconvened at ${now()}`); await save(run, "Reconvened."); }),
+    f_recess: wrap(() => motion("Motion to recess")), f_adjourn: wrap(() => motion("Motion to adjourn")), f_motion: wrap(() => motion()),
+    f_poo: wrap(async () => {
+      const v = await formModal({ title: "Point of order", fields: [{ id: "by", label: "Raised by", type: "select", options: peopleOpts(), req: true }, { id: "text", label: "Point of order", type: "textarea", req: true }, { id: "rule", label: "Ruling of the chair", type: "select", options: ["Well taken", "Not well taken"] }] });
+      if (!v) return; const run = R(); add(run, "Motions", `Point of order by ${v.by}: ${v.text}. The chair ruled it ${v.rule.toLowerCase()}.`); await save(run, "Recorded.");
+    }),
+    f_prayer: wrap(async () => {
+      const v = await formModal({ title: "Invocation and Pledge", fields: [{ id: "inv", label: "Invocation offered by", req: true }, { id: "pl", label: "Pledge of Allegiance led by", type: "select", options: peopleOpts() }] });
+      if (!v) return; const run = R(); add(run, "Invocation", `Invocation offered by ${v.inv}${v.pl ? `; Pledge of Allegiance led by ${v.pl}` : "; Pledge of Allegiance recited"}`); await save(run, "Recorded.");
+    }),
+    f_journal: wrap(async () => {
+      const v = await formModal({ title: "Journal", fields: [{ id: "of", label: "Journal of", value: longDate(todayISO()), req: true }, { id: "how", label: "Action", type: "select", options: ["Read and approved", "Reading dispensed with; approved", "Approved as corrected"] }] });
+      if (!v) return; const run = R(); add(run, "Journal", `Journal of ${v.of}: ${v.how.toLowerCase()}`); await save(run, "Recorded.");
+    }),
+    f_msg: wrap(async b => {
+      const gov = b.dataset.from === "Governor";
+      const v = await formModal({ title: gov ? "Message from the Governor" : "Message or communication", ok: "Record", fields: [
+        gov ? null : { id: "from", label: "From", type: "select", options: MSG_FROM.filter(x => x !== "Governor") },
+        { id: "kind", label: "Type", type: "select", options: gov ? ["Appointment", "Veto message", "Notice of bill signing", "Executive order", "Executive reorganization order", "Other"] : ["Message", "Report", "Notice", "Other"] },
+        { id: "sub", label: "Subject", req: true }, { id: "det", label: "Details", type: "textarea" }, { id: "disp", label: "Disposition", value: "Received and filed", req: true }].filter(Boolean) });
+      if (!v) return; const run = R(); add(run, gov ? "Governor" : "Communications", `${v.kind} from ${gov ? "the Governor" : v.from}: ${v.sub}${v.det ? ` — ${v.det}` : ""}. ${v.disp}.`); await save(run, "Recorded.");
+    }),
+    f_announce: wrap(async () => { const v = await formModal({ title: "Announcement", fields: [{ id: "text", label: "Announcement", type: "textarea", req: true }] }); if (!v) return; const run = R(); add(run, "Announcements", v.text); await save(run, "Recorded."); }),
+    f_note: wrap(async () => { const v = await formModal({ title: "Add a note", fields: [{ id: "text", label: "Note", type: "textarea", req: true }] }); if (!v) return; const run = R(); add(run, "Note", v.text); await save(run, "Recorded."); }),
+    proc: wrap(async b => {
+      const card = b.closest(".ag"), x = card && api.items().find(i => i._coll === card.dataset.coll && i._id === card.dataset.id); if (!x) return;
+      const before = asList(x.history).length, run0 = R();
+      setPreset([...run0.absent, ...run0.excused]);
+      let msg; try { msg = await runProcess(b.dataset.k, x, api.env(), { coll: x._coll, who: me, btn: b }); } finally { setPreset([]); }
+      if (msg === null) return;
+      await api.reload(); const x2 = api.items().find(i => i._coll === x._coll && i._id === x._id), run = R();
+      const votes = asList(x2 && x2.votes), lastVote = votes.length > asList(x.votes).length ? votes[votes.length - 1] : null;
+      asList(x2 && x2.history).slice(before).forEach((l, i) => add(run, card.dataset.sec || "Floor", `${x._word} No. ${x.number}: ${strip(l)}`, i === 0 && lastVote ? { yeas: lastVote.yeas, nays: lastVote.nays, abstain: lastVote.abstain, absent: lastVote.absent } : {}));
+      await save(run, msg);
+    })
+  };
+}
+
+/* ================================================================ Committees page */
+export async function mountCommittees(ctx) {
+  const me = ctx.acct.name, admin = ctx.isAdmin;
+  let env, bills = [], cur = "", tab = "bills", memberPick = null, billPick = null;
+  const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + encodeURIComponent(id) : ""));
+  const reload = async () => { [env, bills] = await Promise.all([loadEnv(), load("bills", true)]); };
+  const names = () => [...new Set([...COMMITTEES, ...env.rosters.map(c => c.name)])];
+  const inCom = n => bills.filter(b => b.committee === n && ["In committee", "Tabled"].includes(b.status)).sort((a, b) => a.number - b.number);
+  const pos = n => positionOf(env, n, me);
+  const manage = n => admin || ["Chair", "Vice Chair"].includes(pos(n));
+  const head = (n, p) => (rosterOf(env, n).members || []).find(m => m.position === p);
+  const nextHearing = n => env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && e.committee === n && isOpen(e) && e.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date))[0];
+
+  /* ---------------------------------------------------------------- list */
+  function list() {
+    cur = ""; hash("");
+    ctx.panel.innerHTML = `<div class="card"><h2>Committees</h2><p class="lead">Open a committee to see its members, schedule a hearing, or act on the bills referred to it.</p>
+      <div class="cm-grid">${names().map(n => {
+        const h = nextHearing(n), ch = head(n, "Chair"), vc = head(n, "Vice Chair"), mem = (rosterOf(env, n).members || []).length, p = pos(n);
+        return `<a class="cm-card" data-act="open" data-c="${esc(n)}"><b>${esc(n)}</b>
+          <span>Chair: ${ch ? esc(ch.name) : "<i>not assigned</i>"}</span><span>Vice Chair: ${vc ? esc(vc.name) : "<i>not assigned</i>"}</span>
+          <span>${mem} member${mem === 1 ? "" : "s"} · ${inCom(n).length} bill${inCom(n).length === 1 ? "" : "s"} in committee</span>
+          <span>${h ? "Next hearing " + esc(longDate(h.date)) : "No hearing scheduled"}</span>${p ? `<em class="badge b-gold">You: ${esc(p)}</em>` : ""}</a>`;
+      }).join("")}</div></div>`;
+  }
+
+  /* ---------------------------------------------------------------- detail */
+  function detail(n, keep) {
+    cur = n; if (!keep) tab = "bills"; hash(n);
+    const ch = head(n, "Chair"), vc = head(n, "Vice Chair"), mem = rosterOf(env, n).members || [];
+    ctx.panel.innerHTML = `<div class="card hdr"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; All committees</button></div>
+        <h2 class="htitle">${esc(n)}</h2>
+        <dl class="facts"><div><dt>Chair</dt><dd>${ch ? esc(ch.name) : "—"}</dd></div><div><dt>Vice Chair</dt><dd>${vc ? esc(vc.name) : "—"}</dd></div><div><dt>Members</dt><dd>${mem.length}</dd></div><div><dt>Bills in committee</dt><dd>${inCom(n).length}</dd></div></dl></div>
+      <div class="card"><div class="tabs">${[["bills", "Bills"], ["hearings", "Hearings"], ["members", "Members"]].map(([k, l]) => `<button data-act="tab" data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div><div id="tabBody"></div></div>`;
+    drawTab();
+  }
+  function drawTab() {
+    const el = document.getElementById("tabBody"), n = cur;
+    if (tab === "bills") {
+      const list = inCom(n);
+      el.innerHTML = list.length ? list.map(r => `<div class="prop" data-n="${esc(r._id)}"><div class="prop-top"><span><b>Bill No. ${esc(r.number)}</b> <span class="badge ${r.status === "Tabled" ? "b-amber" : "b-navy"}">${esc(r.status)}</span></span><a class="dlink" href="${SITE}bills/#${esc(r.number)}">Open the bill &rarr;</a></div>
+          <h3>${esc(r.title)}</h3><div class="meta">${esc(r.sponsors || "")}${r.introducedDate ? " · Introduced " + esc(longDate(r.introducedDate)) : ""}</div>
+          ${panelHtml(r, env, { acct: ctx.acct, admin, coll: "bills" })}</div>`).join("")
+        : '<div class="empty-state">No bills are in this committee right now.</div>';
+    } else if (tab === "hearings") drawHearings();
+    else drawMembers();
+  }
+
+  /* ---------------------------------------------------------------- hearings */
+  function drawHearings() {
+    const el = document.getElementById("tabBody"), n = cur, today = todayISO();
+    const hs = env.events.filter(e => ["Committee meeting", "Public hearing"].includes(e.type) && e.committee === n).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
+    const nums = h => asList(h.bills).map(x => `<a href="${SITE}bills/#${esc(x)}">No. ${esc(x)}</a>`).join(", ");
+    el.innerHTML = `${manage(n) ? `<div class="bar"><button class="btn btn-gold btn-sm" data-act="newHearing">+ Schedule a hearing</button></div>` : ""}
+      ${hs.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Time</th><th>Location</th><th>Bills considered</th><th></th></tr></thead><tbody>${hs.map(h => `<tr><td>${esc(longDate(h.date))}${h.date < today ? ' <span class="dim">(past)</span>' : ""}</td><td>${esc([h.time, h.endTime].filter(Boolean).join(" – "))}</td><td class="dim">${esc(h.location || "")}</td><td>${nums(h) || "—"}</td><td>${manage(n) ? `<button class="linkbtn" data-act="cancelHearing" data-id="${esc(h._id)}">Cancel</button>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No hearings scheduled.</div>'}`;
+  }
+  function hearingForm() {
+    const el = document.getElementById("tabBody"), n = cur, list = inCom(n).filter(b => b.status === "In committee");
+    const mem = k => { try { return localStorage.getItem("dash." + k) || ""; } catch { return ""; } };
+    el.innerHTML = `<h3>Schedule a hearing</h3><p class="lead">Every bill currently in the committee is selected. Remove any you do not want on the agenda.</p>
+      <div class="grid2"><div class="field" style="grid-column:span 2"><label>Date *</label><input id="hDate" type="date" value="${todayISO()}"></div>
+        <div class="field" style="grid-column:span 2"><label>Start time *</label><input id="hTime" type="time" value="${esc(mem("time") || "10:00")}"></div>
+        <div class="field" style="grid-column:span 2"><label>End time</label><input id="hEnd" type="time"></div>
+        <div class="field" style="grid-column:span 6"><label>Location *</label><input id="hLoc" value="${esc(mem("location"))}" placeholder="e.g. Committee Room A"></div>
+        <div class="field" style="grid-column:span 6"><label>Bills being considered *</label><div id="hBills"></div><div class="hint">Search by number or title to add more.</div></div>
+        <div class="field" style="grid-column:span 6"><label>Notes (optional)</label><textarea id="hNote" rows="2"></textarea></div></div>
+      <div class="form-actions"><button class="btn btn-primary" data-act="saveHearing">Schedule hearing</button><button class="btn btn-outline" data-act="cancelForm">Cancel</button></div>`;
+    billPick = chipPicker(document.getElementById("hBills"), { options: list.map(b => ({ value: String(b.number), label: `Bill No. ${b.number} — ${b.title}` })), values: list.map(b => String(b.number)), placeholder: "Add a bill…" });
+  }
+
+  /* ---------------------------------------------------------------- members */
+  function drawMembers() {
+    const el = document.getElementById("tabBody"), n = cur, mem = rosterOf(env, n).members || [];
+    if (!admin) { el.innerHTML = mem.length ? `<table class="tbl"><thead><tr><th>Member</th><th>Position</th></tr></thead><tbody>${[...mem].sort((a, b) => ["Chair", "Vice Chair", "Member"].indexOf(a.position) - ["Chair", "Vice Chair", "Member"].indexOf(b.position)).map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.position)}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No members have been assigned yet.</div>'; return; }
+    el.innerHTML = `<p class="lead">Pick the members, then choose the chair and vice chair from them. Only the Speaker's office can change a roster.</p>
+      <div class="field"><label>Members</label><div id="mPick"></div></div>
+      <div class="grid2"><div class="field" style="grid-column:span 3"><label>Chair</label><select id="mChair"></select></div><div class="field" style="grid-column:span 3"><label>Vice Chair</label><select id="mVice"></select></div></div>
+      <div class="form-actions"><button class="btn btn-primary" data-act="saveRoster">Save roster</button></div>`;
+    const fill = () => {
+      const sel = memberPick.get(), chair = (mem.find(m => m.position === "Chair") || {}).name, vice = (mem.find(m => m.position === "Vice Chair") || {}).name;
+      for (const [id, want] of [["mChair", chair], ["mVice", vice]]) {
+        const s = document.getElementById(id), keep = s.value || want || "";
+        s.innerHTML = `<option value="">—</option>${sel.map(x => `<option ${x === keep ? "selected" : ""}>${esc(x)}</option>`).join("")}`;
+      }
+    };
+    memberPick = chipPicker(document.getElementById("mPick"), { options: env.people.map(p => ({ value: p, label: p })), values: mem.map(m => m.name), allowFree: !env.people.length, placeholder: "Add a legislator…", onChange: fill });
+    fill();
+  }
+
+  async function saveRoster() {
+    const n = cur, sel = memberPick.get(), chair = document.getElementById("mChair").value, vice = document.getElementById("mVice").value;
+    if (chair && chair === vice) return ctx.flash("The chair and vice chair must be different people.", "err");
+    const members = sel.map(x => ({ name: x, position: x === chair ? "Chair" : x === vice ? "Vice Chair" : "Member" }));
+    const batch = writeBatch(db); batch.set(doc(db, "committees", slug(n)), { name: n, members, ...stamp(me) });
+    await batch.commit(); invalidate("committees"); await reload(); detail(n, true); ctx.flash("Roster saved.");
+  }
+  async function saveHearing(btn) {
+    const g = id => document.getElementById(id).value.trim(), date = g("hDate"), time = g("hTime"), loc = g("hLoc"), nums = billPick.get().map(Number);
+    if (!date || !time || !loc) return ctx.flash("Date, time and location are required.", "err");
+    if (!nums.length) return ctx.flash("Add at least one bill to the hearing.", "err");
+    btn.disabled = true;
+    try {
+      try { localStorage.setItem("dash.time", time); localStorage.setItem("dash.location", loc); } catch {}
+      const batch = writeBatch(db), note = g("hNote");
+      batch.set(doc(collection(db, "calendarEvents")), { type: "Public hearing", committee: cur, title: `${cur} — hearing`, date, time, endTime: g("hEnd"), location: loc, bills: nums,
+        description: `Bills considered: ${nums.map(x => "Bill No. " + x).join(", ")}.${note ? " " + note : ""}`, createdBy: me, ...stamp(me) });
+      await batch.commit(); invalidate("calendarEvents"); await reload(); tab = "hearings"; detail(cur, true); ctx.flash("Hearing scheduled.");
+    } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't schedule: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
+  }
+
+  ctx.on({
+    open: b => detail(b.dataset.c),
+    back: () => list(),
+    tab(b) { tab = b.dataset.t; ctx.panel.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b)); drawTab(); },
+    newHearing: hearingForm, cancelForm: () => drawTab(), saveRoster: b => { b.disabled = true; saveRoster().catch(e => { b.disabled = false; ctx.flash("Couldn't save: " + e.message, "err"); }); }, saveHearing,
+    async cancelHearing(b) {
+      if (!confirm("Cancel this hearing?")) return;
+      try { const batch = writeBatch(db); batch.delete(doc(db, "calendarEvents", b.dataset.id)); await batch.commit(); invalidate("calendarEvents"); await reload(); drawTab(); ctx.flash("Hearing cancelled."); }
+      catch (e) { ctx.flash("Couldn't cancel: " + e.message, "err"); }
+    },
+    async proc(b) {
+      const card = b.closest("[data-n]"), r = bills.find(x => x._id === card.dataset.n); b.disabled = true;
+      try {
+        const msg = await runProcess(b.dataset.k, r, env, { coll: "bills", who: me, btn: b });
+        if (msg === null) { b.disabled = false; return; }
+        await reload(); detail(cur, true); ctx.flash(msg);
+      } catch (e) { console.error(e); b.disabled = false; ctx.flash(e.code === "permission-denied" ? "You don't have permission to do that." : e.message, "err"); }
+    }
+  });
+
+  await reload();
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h && names().includes(h)) detail(h); else list();
+}
+
+/* ================================================================ Sessions page */
+const KINDS = ["Regular", "Special", "Emergency"];
+export async function mountSessions(ctx) {
+  const me = ctx.acct.name, admin = ctx.isAdmin;
+  let openSet = new Set(), roles = [], events = [], items = [], env = { rosters: [], events: [], people: [] }, cur = null, view = 0, pick = null;
+  const hash = id => history.replaceState(null, "", location.pathname + (id ? "#" + encodeURIComponent(id) : ""));
+  const kind = e => e.sessionType || "Regular";
+  const reload = async () => {
+    events = (await load("calendarEvents", true)).filter(e => e.type === "Floor session").sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+    const [b, r] = await Promise.all([load("bills", true), load("resolutions", true)]);
+    items = [...b.map(x => ({ ...x, _coll: "bills", _word: "Bill" })), ...r.map(x => ({ ...x, _coll: "resolutions", _word: "Resolution" }))].map(x => x);
+    env = await loadEnv();
+  };
+  const ord = x => (x.agendaOrder == null ? 1e6 : x.agendaOrder);
+  const agenda = e => items.filter(x => x.floorSession === e._id).sort((a, b) => ord(a) - ord(b) || a.number - b.number);
+  const outcome = x => x.status === "Floor vote" ? '<span class="badge b-amber">Awaiting vote</span>' : x.status === "Defeated" ? '<span class="badge b-red">Failed</span>' : x.status === "Awaiting governor" ? '<span class="badge b-green">Passed</span>' : x.status === "Adopted" ? '<span class="badge b-green">Adopted</span>' : x.status === "Enacted" ? '<span class="badge b-green">Enacted</span>' : `<span class="badge b-gray">${esc(x.status)}</span>`;
+  const badge = e => `<span class="badge ${kind(e) === "Emergency" ? "b-red" : kind(e) === "Special" ? "b-amber" : "b-navy"}">${esc(kind(e))}</span>`;
+  const memo = k => { try { return localStorage.getItem("dash." + k) || ""; } catch { return ""; } };
+
+  /* ---------------------------------------------------------------- list */
+  function list() {
+    cur = null; hash("");
+    const today = todayISO(), shown = events.filter(e => view === 0 ? e.date >= today : view === 1 ? e.date < today : true);
+    if (view !== 0) shown.reverse();
+    ctx.panel.innerHTML = `<div class="card"><div class="bar"><h2>Floor sessions</h2><span class="grow"></span>${admin ? '<button class="btn btn-gold btn-sm" data-act="newSession">+ Schedule a session</button>' : ""}</div>
+      <p class="lead">Bills reported from committee are placed on the next regular session automatically. Special and emergency sessions are scheduled here, and you choose what goes on their agenda.</p>
+      <div class="chips seg">${["Upcoming", "Past", "All"].map((l, i) => `<button class="chip ${view === i ? "on" : ""}" data-act="view" data-i="${i}">${l}</button>`).join("")}</div>
+      ${shown.length ? `<table class="tbl click"><thead><tr><th>Date</th><th>Time</th><th>Type</th><th>Location</th><th>On the agenda</th></tr></thead><tbody>${shown.map(e => `<tr data-act="open" data-id="${esc(e._id)}"><td>${esc(longDate(e.date))}</td><td>${esc([e.time, e.endTime].filter(Boolean).join(" – "))}</td><td>${isOpen(e) ? badge(e) + " " + runBadge(e) : '<span class="badge b-gray">Cancelled</span>'}</td><td class="dim">${esc(e.location || "")}</td><td>${agenda(e).length} item${agenda(e).length === 1 ? "" : "s"}</td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">No sessions to show.</div>'}</div>`;
+  }
+
+  /* ---------------------------------------------------------------- detail */
+  function detail(e) {
+    cur = e; hash(e._id);
+    const open = isOpen(e), free = items.filter(x => x.status === "Floor vote" && x.floorSession !== e._id);
+    const outc = outcome;
+    const card = (x, sec, live) => `<div class="prop ag" data-coll="${x._coll}" data-id="${esc(x._id)}" data-sec="${esc(sec)}">
+        <div class="prop-top"><b>${esc(x._word)} No. ${esc(x.number)}</b> ${outc(x)} <span class="grow"></span><a class="dlink" href="${BASE}${x._coll}/#${esc(x._id)}">Open &rarr;</a></div>
+        <div>${esc(x.title)}</div><div class="meta">${esc(x.sponsors || "")}</div>${live ? panelHtml(x, env, { acct: ctx.acct, admin, coll: x._coll }) : ""}${votesHtml(x)}</div>`;
+    const agendaHtml = live => {
+      const ag = agenda(e);
+      return `${ag.length ? ag.map((x, n) => `<div class="prop ag" data-coll="${x._coll}" data-id="${esc(x._id)}" data-sec="Floor">
+          <div class="prop-top"><b>${n + 1}. ${esc(x._word)} No. ${esc(x.number)}</b> ${outc(x)} <span class="grow"></span>${admin && open && ag.length > 1 ? `<button class="btn btn-outline btn-sm" data-act="up" ${n === 0 ? "disabled" : ""}>&uarr;</button><button class="btn btn-outline btn-sm" data-act="down" ${n === ag.length - 1 ? "disabled" : ""}>&darr;</button>` : ""}<a class="dlink" href="${BASE}${x._coll}/#${esc(x._id)}">Open &rarr;</a></div>
+          <div>${esc(x.title)}</div><div class="meta">${esc(x.sponsors || "")}</div>
+          ${live ? panelHtml(x, env, { acct: ctx.acct, admin, coll: x._coll }) : ""}${votesHtml(x)}</div>`).join("") : '<div class="empty-state">Nothing is on the agenda yet.</div>'}
+        ${admin && open && free.length ? `<div class="sec" style="margin-top:1rem"><h3 class="sub">Add to this agenda</h3><div id="addPick"></div><div class="form-actions" style="border:0;margin-top:.6rem;padding-top:0"><button class="btn btn-primary btn-sm" data-act="addAgenda">Add to agenda</button></div></div>` : ""}`;
+    };
+    ctx.panel.innerHTML = `<div class="card hdr"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; All sessions</button></div>
+        <div class="hline"><span class="hnum">Floor session</span>${open ? badge(e) : '<span class="badge b-gray">Cancelled</span>'} ${runBadge(e)}</div>
+        <h2 class="htitle">${esc(longDate(e.date))}</h2>
+        <dl class="facts"><div><dt>Time</dt><dd>${esc([e.time, e.endTime].filter(Boolean).join(" – ") || "—")}</dd></div><div><dt>Location</dt><dd>${esc(e.location || "—")}</dd></div>${e.description ? `<div><dt>Notes</dt><dd>${esc(e.description)}</dd></div>` : ""}</dl>
+        ${admin && open && getRun(e).status === "Not started" ? `<div class="actionbar"><button class="btn btn-danger btn-sm" data-act="cancelSession">Cancel session</button><button class="btn btn-danger btn-sm" data-act="deleteSession">Delete</button></div>` : ""}</div>
+      ${open ? floorHtml(e, { env: { ...env, people: env.people }, items, admin, acct: ctx.acct, agendaHtml, cardHtml: card, openSet }) : '<div class="card"><div class="empty-state">This session was cancelled.</div></div>'}`;
+    const pe = document.getElementById("addPick");
+    if (admin && open && free.length && pe) pick = chipPicker(pe, { options: free.map(x => ({ value: x._coll + ":" + x._id, label: `${x._word} No. ${x.number} — ${x.title}${x.floorDate ? " (now " + longDate(x.floorDate) + ")" : ""}` })), placeholder: "Search bills awaiting a floor vote…" });
+  }
+
+  /* ---------------------------------------------------------------- form */
+  function form() {
+    cur = null;
+    ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="back">&larr; Back</button><h2>Schedule a session</h2></div>
+      <div class="grid2"><div class="field" style="grid-column:span 2"><label>Type *</label><select id="sKind">${KINDS.map(k => `<option>${k}</option>`).join("")}</select></div>
+        <div class="field" style="grid-column:span 2"><label>Date *</label><input id="sDate" type="date" value="${todayISO()}"></div>
+        <div class="field" style="grid-column:span 1"><label>Start *</label><input id="sTime" type="time" value="${esc(memo("stime") || "10:00")}"></div>
+        <div class="field" style="grid-column:span 1"><label>End</label><input id="sEnd" type="time"></div>
+        <div class="field" style="grid-column:span 6"><label>Location *</label><input id="sLoc" value="${esc(memo("slocation") || "Legislative Chamber")}"></div>
+        <div class="field" style="grid-column:span 6"><label>Reason / notes</label><textarea id="sNote" rows="2" placeholder="Why an emergency or special session is being called"></textarea></div>
+        <div class="field" style="grid-column:span 2" id="sRepW"><label>Repeat weekly for (extra weeks)</label><input id="sRep" type="number" min="0" max="52" value="0"><div class="hint">0 = just this one.</div></div></div>
+      <div class="form-actions"><button class="btn btn-primary" data-act="saveSession">Schedule</button><button class="btn btn-outline" data-act="back">Cancel</button></div></div>`;
+    const k = document.getElementById("sKind"); k.onchange = () => { document.getElementById("sRepW").hidden = k.value !== "Regular"; };
+  }
+  async function save(btn) {
+    const g = id => document.getElementById(id).value.trim(), type = g("sKind"), date = g("sDate"), time = g("sTime"), loc = g("sLoc");
+    if (!date || !time || !loc) return ctx.flash("Date, start time and location are required.", "err");
+    if (type === "Emergency" && !g("sNote")) return ctx.flash("Say why the emergency session is being called.", "err");
+    btn.disabled = true;
+    try {
+      try { localStorage.setItem("dash.stime", time); localStorage.setItem("dash.slocation", loc); } catch {}
+      const weeks = type === "Regular" ? Math.max(0, Math.min(52, Number(g("sRep")) || 0)) : 0, batch = writeBatch(db);
+      for (let i = 0; i <= weeks; i++) batch.set(doc(collection(db, "calendarEvents")), { type: "Floor session", sessionType: type, title: type === "Regular" ? "Floor session" : `${type} floor session`, date: addDays(date, i * 7), time, endTime: g("sEnd"), location: loc, description: g("sNote"), createdBy: me, ...stamp(me) });
+      await batch.commit(); invalidate("calendarEvents");
+      const moved = type === "Regular" ? await reslot(me) : 0;
+      await reload(); list(); ctx.flash(`Session${weeks ? "s" : ""} scheduled.${moved ? ` ${moved} item${moved === 1 ? "" : "s"} placed on the calendar.` : ""}`);
+    } catch (e) { console.error(e); btn.disabled = false; ctx.flash("Couldn't schedule: " + (e.code === "permission-denied" ? "you don't have permission." : e.message), "err"); }
+  }
+  async function move(b, d) {
+    const ag = agenda(cur), k = ag.findIndex(x => x._id === b.closest(".ag").dataset.id), o = ag[k + d]; if (!o) return;
+    const arr = ag.slice(); [arr[k], arr[k + d]] = [arr[k + d], arr[k]];
+    const batch = writeBatch(db); arr.forEach((x, n) => batch.update(doc(db, x._coll, x._id), { agendaOrder: n }));
+    try { await batch.commit(); invalidate("bills", "resolutions"); const id = cur._id; await reload(); detail(find(id)); } catch (e) { ctx.flash("Couldn't reorder: " + e.message, "err"); }
+  }
+  const find = id => events.find(e => e._id === id);
+
+  const floor = floorHandlers({
+    me, flash: ctx.flash, env: () => env, items: () => items, cur: () => find(cur._id),
+    presiding: () => { const r = roles.filter(p => SPEAKER_ROLES.includes(p.sub)).map(p => p.value), options = r.length ? r : env.people, mine = ctx.acct.name;
+      return { options, def: options.includes(mine) ? mine : (roles.find(p => p.sub === "Speaker") || {}).value || options[0] }; },
+    reload: async () => { const id = cur._id; await reload(); cur = find(id); },
+    refresh: async msg => { const id = cur._id; await reload(); detail(find(id)); if (msg) ctx.flash(msg); }
+  });
+  ctx.panel.addEventListener("toggle", e => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? openSet.add(k) : openSet.delete(k); }, true);
+
+  ctx.on({
+    view(b) { view = +b.dataset.i; list(); },
+    open: b => detail(find(b.dataset.id)),
+    back: () => list(), newSession: form, saveSession: save,
+    ...floor,
+    startEnact: b => { const c = b.closest(".ag"); location.href = `${BASE}${c.dataset.coll}/#${encodeURIComponent(c.dataset.id)}`; },
+    veto: b => { const c = b.closest(".ag"); location.href = `${BASE}${c.dataset.coll}/#${encodeURIComponent(c.dataset.id)}`; },
+    up: b => move(b, -1), down: b => move(b, 1),
+    async addAgenda(b) {
+      const sel = pick.get(); if (!sel.length) return ctx.flash("Pick at least one item.", "err");
+      b.disabled = true;
+      try {
+        const batch = writeBatch(db);
+        for (const s of sel) { const [coll, id] = s.split(":"), x = items.find(i => i._coll === coll && i._id === id);
+          batch.update(doc(db, coll, id), { floorDate: cur.date, floorSession: cur._id, history: [...asList(x.history), dated(`Scheduled for reading on ${longDate(cur.date)}`)], ...stamp(me) }); }
+        await batch.commit(); invalidate("bills", "resolutions"); await reload(); detail(find(cur._id)); ctx.flash("Added to the agenda.");
+      } catch (e) { b.disabled = false; ctx.flash("Couldn't add: " + e.message, "err"); }
+    },
+    async cancelSession() {
+      if (!confirm("Cancel this session? Its agenda moves to the next regular session.")) return;
+      try {
+        const batch = writeBatch(db); batch.update(doc(db, "calendarEvents", cur._id), { title: "CANCELLED: " + (cur.title || "Floor session"), ...stamp(me) });
+        await batch.commit(); invalidate("calendarEvents"); const n = await reslot(me); await reload(); list(); ctx.flash(`Session cancelled.${n ? ` ${n} item${n === 1 ? "" : "s"} moved.` : ""}`);
+      } catch (e) { ctx.flash("Couldn't cancel: " + e.message, "err"); }
+    },
+    async deleteSession() {
+      if (!confirm("Delete this session permanently?")) return;
+      try { const batch = writeBatch(db); batch.delete(doc(db, "calendarEvents", cur._id)); await batch.commit(); invalidate("calendarEvents"); const n = await reslot(me); await reload(); list(); ctx.flash(`Session deleted.${n ? ` ${n} item${n === 1 ? "" : "s"} moved.` : ""}`); }
+      catch (e) { ctx.flash("Couldn't delete: " + e.message, "err"); }
+    }
+  });
+
+  await reload();
+  try { roles = await legislatorOptions(); } catch {}
+  if (admin) { try { const n = await reslot(me); if (n) await reload(); } catch (e) { console.error(e); } }
+  const h = decodeURIComponent(location.hash.slice(1)), e0 = h && find(h);
+  if (e0) detail(e0); else list();
+}
+
+/* ================================================================ Review proposals */
+/* ================================================================
+   Review proposals
+   ================================================================ */
+const isoOf = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const ageDays = p => { const t = tsDate(p.createdAt); return t ? Math.floor((Date.now() - t.getTime()) / 864e5) : 0; };
+
+/* Create the bill/resolution record for a proposal and refer it to a committee. auto = the Speaker did not act within 10 days. */
+export async function introduceProposal(ctx, p, { number, committee, auto }) {
+  const coll = p.type === "Resolution" ? "resolutions" : "bills", res = coll === "resolutions";
+  let num = Number(number);
+  const taken = async n => (await getDoc(doc(db, coll, String(n)))).exists();
+  if (!num && !auto) throw new Error("Enter a valid number.");
+  if (!num || await taken(num)) {
+    if (!auto) throw new Error(`${p.type} No. ${num} already exists. Pick a different number.`);
+    const snap = await getDocs(collection(db, coll)); num = snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0) + 1;
+  }
+  const today = todayISO(), filed = tsDate(p.createdAt) ? isoOf(tsDate(p.createdAt)) : today, ref = (res ? "res-" : "bill-") + num;
+  const batch = writeBatch(db), dirs = p.md ? extractDirectives(p.md) : [];
+  const links = p.md ? [{ label: "Introduced", id: ref }] : [];
+  const by = auto ? "the Legislature" : ctx.acct.name;
+  batch.set(doc(db, coll, String(num)), {
+    number: num, title: p.title, status: "In committee", committee, recommendedCommittee: p.committee || "", sponsors: p.sponsorName || "",
+    introducedDate: filed, referredAt: today, description: p.description || p.purpose || "", driveUrl: "", docLinks: links,
+    ...(res ? {} : { amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))], repealsActs: [] }),
+    history: [`Introduced by ${p.sponsorName || "a legislator"} — ${longDate(filed)}`, `Referred to the ${committee}${auto ? " (the recommended committee; not referred within " + REF_DAYS + " days)" : ""} — ${longDate(today)}`],
+    proposalId: p.id, updatedAt: serverTimestamp(), updatedBy: by
+  });
+  if (p.md) batch.set(doc(db, "documents", ref), {
+    ref, type: "introduced", kind: res ? "resolution" : "bill", label: "Introduced", number: num, title: p.actTitle || "", action: p.action || "create", target: p.target || "",
+    purpose: p.purpose || p.description || "", sponsors: p.sponsorName || "", committee, date: filed, md: p.md, createdBy: by, updatedAt: serverTimestamp()
+  });
+  if (!res && dirs.length) await syncAmendments(batch, { number: num, status: "In committee", amendsActs: [...new Set(dirs.filter(d => d.op !== "repeal").map(d => d.act))] }, by);
+  batch.update(doc(db, "proposals", p.id), { status: "Introduced", number: num, committeeAssigned: committee, reviewedBy: by, reviewedAt: serverTimestamp() });
+  await batch.commit(); invalidate("bills", "resolutions");
+  return { num, coll };
+}
+/* Anything the Speaker has not referred within 10 days goes to the recommended committee. */
+async function autoRefer(ctx, list) {
+  let n = 0;
+  for (const p of list.filter(x => x.status === "Pending" && x.committee && ageDays(x) >= REF_DAYS)) {
+    try { await introduceProposal(ctx, p, { number: p.number || 0, committee: p.committee, auto: true }); n++; } catch (e) { console.error(e); }
+  }
+  return n;
+}
+export async function autoReferDue(ctx) {
+  const snap = await getDocs(collection(db, "proposals"));
+  return autoRefer(ctx, snap.docs.map(d => ({ id: d.id, ...d.data() })));
+}
+
+export async function review(ctx) {
+  let byId = {};
+  async function fetchAll() {
+    const [ps, bs, rs] = await Promise.all([getDocs(collection(db, "proposals")), getDocs(collection(db, "bills")), getDocs(collection(db, "resolutions"))]);
+    const maxOf = snap => snap.docs.reduce((m, d) => Math.max(m, Number(d.data().number) || 0), 0);
+    const list = ps.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (tsDate(b.createdAt) || 0) - (tsDate(a.createdAt) || 0));
+    return { list, maxB: maxOf(bs), maxR: maxOf(rs) };
+  }
+  async function draw() {
+    ctx.panel.innerHTML = '<div class="card"><h2>Review proposals</h2><div id="rev"><div class="skel" style="height:14px;width:50%"></div></div></div>';
+    try {
+      let all = await fetchAll();
+      if (await autoRefer(ctx, all.list)) all = await fetchAll();
+      const { list } = all; let nb = all.maxB, nr = all.maxR;
+      const numFor = p => p.number || (p.type === "Resolution" ? ++nr : ++nb);
+      byId = Object.fromEntries(list.map(p => [p.id, p]));
+      const pending = list.filter(p => p.status === "Pending"), done = list.filter(p => p.status !== "Pending");
+      document.getElementById("rev").innerHTML =
+        `<p class="lead">New bills wait here for the Speaker to refer them to a committee. If one is not referred within ${REF_DAYS} days, it goes to the committee the sponsor recommended.</p>` +
+        (pending.length ? pending.map(p => { const left = REF_DAYS - ageDays(p); return `<div class="prop" data-id="${esc(p.id)}">
+            ${propCard(p, false).replace(/^<div class="prop">|<\/div>$/g, "")}
+            <div class="meta">${p.committee ? `Recommended: <b>${esc(p.committee)}</b>. ${left > 0 ? `Goes there automatically in ${left} day${left === 1 ? "" : "s"} if not referred.` : "Goes there automatically."}` : "No committee was recommended."}</div>
+            <div class="row">
+              <div class="field"><label>Number</label><input type="number" class="r_num" value="${numFor(p)}" style="width:100px"></div>
+              <div class="field"><label>Refer to committee</label><select class="r_com">${COMMITTEES.map(c => `<option ${c === p.committee ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+              <button class="btn btn-primary btn-sm" data-act="introduce" data-id="${esc(p.id)}">Refer to committee</button>
+              <div class="field"><label>Reason (if rejecting)</label><input class="r_note" placeholder="Optional" style="width:200px"></div>
+              <button class="btn btn-danger btn-sm" data-act="reject" data-id="${esc(p.id)}">Reject</button>
+            </div></div>`; }).join("") : '<div class="empty-state" style="padding:1rem 0">Nothing is waiting for referral.</div>') +
+        (done.length ? `<div class="section-head">Decided</div>${done.slice(0, 20).map(p => propCard(p, false)).join("")}` : "");
+    } catch (e) { console.error(e); document.getElementById("rev").innerHTML = '<div class="msg err">Couldn\'t load proposals.</div>'; }
+  }
+
+  ctx.on({
+    async introduce(btn) {
+      const card = btn.closest(".prop"), p = byId[btn.dataset.id];
+      const num = Number(card.querySelector(".r_num").value), com = card.querySelector(".r_com").value;
+      if (!num || num < 1) return ctx.flash("Enter a valid number.", "err");
+      btn.disabled = true;
+      try { const r = await introduceProposal(ctx, p, { number: num, committee: com }); await draw(); ctx.flash(`${p.type} No. ${r.num} introduced and referred to the ${com}.`); }
+      catch (e) { console.error(e); btn.disabled = false; ctx.flash(e.code === "permission-denied" ? "You don't have permission." : e.message, "err"); }
+    },
+    async reject(btn) {
+      const note = btn.closest(".prop").querySelector(".r_note").value.trim();
+      if (!confirm("Reject this proposal?")) return;
+      try { await updateDoc(doc(db, "proposals", btn.dataset.id), { status: "Rejected", reviewNote: note, reviewedBy: ctx.acct.name, reviewedAt: serverTimestamp() }); await draw(); ctx.flash("Proposal rejected."); }
+      catch (e) { ctx.flash("Couldn't reject: " + e.message, "err"); }
+    }
+  });
+  await draw();
 }
