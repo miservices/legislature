@@ -458,7 +458,7 @@ async function mountWorkflow(ctx, kind) {
       const acts = await load("publicActs", true);
       if (acts.some(a => Number(a.number) === Number(data.number))) { b.disabled = false; return ctx.flash(`Public Act ${data.number} already exists.`, "err"); }
       const sd = longDate(data.signedDate || todayISO());
-      const history = [...asList(cur.history), `Signed into law by Governor — ${sd}`, `Filed with Secretary of State — ${sd}`, `Assigned ${data.year} PA ${data.number}${cur.immediateEffect ? " with immediate effect" : ""} — ${sd}`];
+      const history = [...asList(cur.history), (cur.vetoOverridden ? `Enacted over the Governor's veto — ${sd}` : `Signed into law by Governor — ${sd}`), `Filed with Secretary of State — ${sd}`, `Assigned ${data.year} PA ${data.number}${cur.immediateEffect ? " with immediate effect" : ""} — ${sd}`];
       const batch = writeBatch(db), n = Number(data.number), eff = data.effectiveDate || data.signedDate || todayISO(), ref = `bill-${cur.number}`;
       let warn = "", docLinks = (cur.docLinks || []).slice(), amendsActs = asList(cur.amendsActs).map(Number);
       const srcId = document.getElementById("enactSrc")?.value;

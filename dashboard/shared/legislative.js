@@ -208,6 +208,17 @@ export async function runProcess(key, r, env, o) {
     await commit(coll, r, { presentedDate: todayISO() }, "Presented to Governor", who);
     return "Presented to the Governor.";
   }
+  if (key === "override") {
+    if (res) throw new Error("Resolutions are not sent to the Governor, so they cannot be vetoed.");
+    if (r.status !== "Vetoed") throw new Error("Only a vetoed bill can be overridden.");
+    const v = await voteModal({ title: `Override the veto: Bill No. ${r.number}`, sub: `${r.title}. Needs two-thirds of the members elected and serving.`, voters: env.people, rule: twoThirds, ruleText: "two-thirds of the members elected and serving", mover: { label: "Motion offered by", options: env.people } });
+    if (!v) return null;
+    const vr = rec("veto override", "Motion to override the veto", v);
+    const head = `${motionBy("Motion to override the Governor's veto", v)}; ${tallyText(v)}`;
+    if (!v.passed) { await commit(coll, r, { votes: votes(vr) }, head, who); return "The motion failed. The veto stands."; }
+    await commit(coll, r, { votes: votes(vr), status: "Awaiting governor", vetoOverridden: true, presentedDate: r.presentedDate || todayISO() }, [head, "Veto overridden by the Legislature"], who);
+    return "The veto was overridden. It can now be enacted as a Public Act without the Governor's signature.";
+  }
   if (key === "moveSession") {
     const list = floorSessions(env).filter(e => e.date >= todayISO()).sort((a, b) => a.date.localeCompare(b.date));
     if (!list.length) throw new Error("There are no upcoming sessions. Schedule one on the Sessions page.");
@@ -250,6 +261,14 @@ export function panelHtml(r, env, { acct, admin, coll }) {
     const sess = r.floorSession ? env.events.find(e => e._id === r.floorSession) : null;
     const when = r.floorDate ? `Scheduled for reading on <b>${esc(longDate(r.floorDate))}</b>${sess && sess.sessionType && sess.sessionType !== "Regular" ? ` (${esc(sess.sessionType)} session)` : ""}` : "Not scheduled yet. It will be placed on the next regular session.";
     return wrap(`<div class="proc-info">${when} ${flags}</div>${admin ? `<div class="proc-row">${b("floor", "Record the floor vote", "primary")}${b("immcons", "Motion for immediate consideration")}${b("moveSession", "Change session")}</div>` : `<div class="proc-note">The Speaker's office records the floor vote.</div>`}`);
+  }
+  if (s === "Vetoed" && !res) {
+    const info = `<div class="proc-info">Vetoed by the Governor. The Legislature may override the veto by a two-thirds vote of the members elected and serving.</div>`;
+    return wrap(admin ? `${info}<div class="proc-row">${b("override", "Override the veto", "primary")}</div>` : `${info}<div class="proc-note">The Speaker's office records a vote to override.</div>`);
+  }
+  if (s === "Awaiting governor" && !res && r.vetoOverridden) {
+    const info = `<div class="proc-info"><span class="badge b-amber">Veto overridden</span> The Legislature overrode the Governor's veto by a two-thirds vote. The Governor's signature is not needed.</div>`;
+    return wrap(admin ? `${info}<div class="proc-row"><button class="btn btn-primary btn-sm" data-act="startEnact">Enact as a Public Act over the veto</button></div>` : info);
   }
   if (s === "Awaiting governor" && !res) {
     const steps = `<div class="proc-info">Passed by the Legislature ${flags}${r.presentedDate ? ` · Presented to the Governor ${esc(longDate(r.presentedDate))}` : ""}</div>`;

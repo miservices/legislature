@@ -687,7 +687,7 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209g";
+const BUILD = "20261209h";
 /* A syntax error inside any file a page loads is reported without a file name. Load each shared file on its own to find the one that is damaged. */
 async function diagnose(first) {
   const lines = [];
