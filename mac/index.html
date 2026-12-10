@@ -1,41 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Michigan Administrative Code | Michigan Legislature</title>
-<link rel="icon" type="image/png" href="/legislature/legislature.png">
-<link rel="stylesheet" href="../shared/header.css">
-<link rel="stylesheet" href="../shared/pages.css">
+<meta name="description" content="The Michigan Administrative Code: rules issued by state agencies.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 </head>
 <body>
-<script>window.ACTIVE_NAV = "mac";</script>
-<div id="site-header"></div>
-<script src="../shared/header.js"></script>
-<div id="app"></div>
+<script>window.ACTIVE_NAV = "laws";</script>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="pb"><div class="w">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a><i>/</i><a href="/mcl/">Laws</a><i>/</i>Administrative Code</nav>
+<h1>Michigan Administrative Code</h1><p class="sub">Rules issued by state agencies. Search by rule number, agency, or keyword.</p>
+</div></section>
+<div class="w pgb" style="padding-top:26px">
+<div id="filters"></div>
+<div id="content"></div>
+</div>
+</main>
 <script type="module">
-  import { mountShell } from "../shared/shell.js";
-  import { startBrowser, docConfig } from "../shared/browser.js";
-  import { natCompare } from "../shared/util.js";
-
-  mountShell({ eyebrow: "Michigan Administrative Code", title: "Administrative Code", sub: "Rules issued by state agencies. Search by rule number, agency, or keyword." });
-
+  import { startBrowser, docConfig, natCompare } from "https://legislature.migovt.org/browse.js";
   startBrowser(docConfig({
     collection: "macRules", back: "Administrative Code", noun: "rule",
     placeholder: "Try “R 408.10101”, an agency name, or a keyword…",
     idOf: r => r.cite || r._id,
     sort: (a, b) => natCompare(a.cite, b.cite),
-    num: r => r.cite,
-    name: r => r.title || "",
-    meta: r => r.agency || "",
-    badge: false,
+    num: r => r.cite, name: r => r.title || "", meta: r => r.agency || "", badge: false,
     searchKeys: ["agency", "history"],
-    fields: [
-      { label: "Agency", key: "agency" },
-      { label: "History", key: "history" }
-    ],
+    fields: [{ label: "Agency", key: "agency" }],
     filters: [{ label: "All agencies", get: r => r.agency }]
   }));
 </script>
-</body>
-</html>
+</body></html>

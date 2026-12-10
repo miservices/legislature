@@ -1,24 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Bills | Michigan Legislature</title>
-<link rel="icon" type="image/png" href="/legislature/legislature.png">
-<link rel="stylesheet" href="../shared/header.css">
-<link rel="stylesheet" href="../shared/pages.css">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bill Tracker | Michigan Legislature</title>
+<meta name="description" content="Search and track bills introduced in the Michigan Legislature.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 </head>
 <body>
 <script>window.ACTIVE_NAV = "bills";</script>
-<div id="site-header"></div>
-<script src="../shared/header.js"></script>
-<div id="app"></div>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="pb"><div class="w">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a><i>/</i>Bills</nav>
+<h1>Bill Tracker</h1><p class="sub">Search and track legislation introduced in the Michigan Legislature whenever and wherever you want.</p>
+</div></section>
+<div class="w pgb" style="padding-top:26px">
+<div id="filters"></div>
+<div id="content"></div>
+</div>
+</main>
 <script type="module">
-  import { mountShell } from "../shared/shell.js";
-  import { startBrowser } from "../shared/browser.js";
-  import { billsConfig } from "../shared/bills-view.js";
-  mountShell({ eyebrow: "Legislation", title: "Bill Tracker", sub: "Search and track legislation introduced in the Michigan Legislature whenever and wherever you want." });
+  import { startBrowser, billsConfig } from "https://legislature.migovt.org/browse.js";
   startBrowser(billsConfig("bill"));
 </script>
-</body>
-</html>
+</body></html>

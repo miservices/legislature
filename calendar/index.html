@@ -1,130 +1,63 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Calendar | Michigan Legislature</title>
-<link rel="icon" type="image/png" href="/legislature/legislature.png">
-<link rel="stylesheet" href="../shared/header.css">
-<link rel="stylesheet" href="../shared/pages.css">
-<style>
-.cal-head{display:flex;align-items:center;gap:.6rem;margin-bottom:1rem;flex-wrap:wrap}
-.cal-head h2{font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:600;color:#0b1f3a;margin-right:auto}
-.legend{display:flex;gap:.9rem;flex-wrap:wrap;font-size:11.5px;color:#6b7280;margin-bottom:.9rem}
-.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.35rem;background:var(--c)}
-.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;background:#e5e7eb;gap:1px}
-.dow{background:#0b1f3a;color:#fff;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;text-align:center;padding:.5rem 0}
-.cell{background:#fff;min-height:104px;padding:.35rem .4rem;cursor:pointer;transition:background .1s;display:flex;flex-direction:column;gap:2px}
-.cell:hover{background:#f9fafb}
-.cell.blank{background:#fafafa;cursor:default}
-.cell.sel{box-shadow:inset 0 0 0 2px #0b1f3a}
-.dnum{font-size:12px;font-weight:600;color:#374151;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%}
-.cell.today .dnum{background:#fbbf24;color:#3f2d00}
-.chip{display:block;font-size:10.5px;line-height:1.3;padding:2px 5px;border-radius:3px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--c)}
-.more{font-size:10.5px;color:#6b7280}
-.t-floor{--c:#0b1f3a}.t-committee{--c:#1f5fae}.t-hearing{--c:#b45309}.t-other{--c:#6b7280}
-@media(max-width:720px){.cell{min-height:64px}.chip{font-size:0;height:6px;padding:0}.dnum{font-size:11px}}
-.sched h3{font-family:'Fraunces',Georgia,serif;font-size:18px;color:#0b1f3a;margin-bottom:.8rem}
-.ev{border:1px solid #e5e7eb;border-left:4px solid var(--c);border-radius:6px;padding:.85rem 1rem;margin-bottom:.7rem;background:#fff}
-.ev-top{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:12px;color:#6b7280}
-.ev-title{font-size:15px;font-weight:600;color:#111827;margin:.15rem 0}
-.ev-meta{font-size:12.5px;color:#6b7280}
-.ev p{font-size:13.5px;color:#374151;margin-top:.4rem}
-</style>
+<meta name="description" content="Session calendar of the Michigan Legislature: floor sessions, committee meetings and hearings.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 </head>
 <body>
-<script>window.ACTIVE_NAV = "calendar";</script>
-<div id="site-header"></div>
-<script src="../shared/header.js"></script>
-<div id="app"></div>
+<script>window.ACTIVE_NAV = "legislature";</script>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="pb"><div class="w">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a><i>/</i><a href="/legislators/">Legislature</a><i>/</i>Calendar</nav>
+<h1>Session Calendar</h1><p class="sub">Floor sessions, committee meetings and public hearings.</p>
+</div></section>
+<div class="w pgb" style="padding-top:26px">
+<div id="filters"></div>
+<div id="content"></div>
+</div>
+</main>
 <script type="module">
-  import { db, collection, getDocs } from "../shared/fb.js";
-  import { mountShell } from "../shared/shell.js";
-  import { esc, fmtDate, fmtTime, docLink } from "../shared/util.js";
-
-  mountShell({ eyebrow: "Schedule", title: "Calendar", sub: "Floor sessions, committee meetings, and public hearings.", filters: false, card: false });
-  const root = document.getElementById("content");
-
-  const TYPES = { "Floor session": "t-floor", "Committee meeting": "t-committee", "Public hearing": "t-hearing", "Other": "t-other" };
-  const tcls = t => TYPES[t] || "t-other";
-  const pad = n => String(n).padStart(2, "0");
-
-  let events = [];
-  try {
-    events = (await getDocs(collection(db, "calendarEvents"))).docs.map(d => ({ _id: d.id, ...d.data() }));
-  } catch (e) {
-    console.error(e);
-    root.innerHTML = '<div class="card"><div class="empty-state">The calendar couldn\'t be loaded right now. Please try again shortly.</div></div>';
-    throw e;
-  }
-  events.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time || "").localeCompare(String(b.time || "")));
-
-  const now = new Date();
-  let y = now.getFullYear(), m = now.getMonth(), selected = null;
-  const hm = location.hash.match(/^#(\d{4})-(\d{2})$/);
-  if (hm) { y = +hm[1]; m = +hm[2] - 1; }
-  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-  function evCard(e) {
-    return `<div class="ev ${tcls(e.type)}">
-      <div class="ev-top"><span>${esc(fmtDate(e.date))}${e.time ? " · " + esc(fmtTime(e.time)) + (e.endTime ? "–" + esc(fmtTime(e.endTime)) : "") : ""}</span><span>${esc(e.type || "Other")}</span></div>
-      <div class="ev-title">${esc(e.title)}</div>
-      <div class="ev-meta">${[e.committee, e.location].filter(Boolean).map(esc).join(" · ")}</div>
-      ${e.description ? `<p>${esc(e.description)}</p>` : ""}
-      ${e.agendaUrl ? `<div style="margin-top:.6rem">${docLink("Agenda", e.agendaUrl)}</div>` : ""}
-    </div>`;
-  }
-
-  function render() {
-    const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), lead = first.getDay();
-    const monthKey = `${y}-${pad(m + 1)}`;
-    const inMonth = events.filter(e => String(e.date).startsWith(monthKey));
-    const by = {};
-    inMonth.forEach(e => (by[e.date] = by[e.date] || []).push(e));
-
-    let cells = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="dow">${d}</div>`).join("");
-    for (let i = 0; i < lead; i++) cells += '<div class="cell blank"></div>';
-    for (let d = 1; d <= days; d++) {
-      const key = `${monthKey}-${pad(d)}`, evs = by[key] || [];
-      cells += `<div class="cell ${key === todayKey ? "today" : ""} ${key === selected ? "sel" : ""}" data-day="${key}">
-        <span class="dnum">${d}</span>
-        ${evs.slice(0, 3).map(e => `<span class="chip ${tcls(e.type)}">${esc(e.time ? fmtTime(e.time) + " " : "")}${esc(e.title)}</span>`).join("")}
-        ${evs.length > 3 ? `<span class="more">+${evs.length - 3} more</span>` : ""}
-      </div>`;
+  import { db, getDocs, collection, esc, todayISO, injectStyles, docEmbed } from "https://legislature.migovt.org/browse.js";
+  injectStyles();
+  const bar = document.getElementById("filters"), content = document.getElementById("content");
+  const style = document.createElement("style");
+  style.textContent = `.cl-m{font:600 22px "Source Serif 4",Georgia,serif;color:var(--navy);margin:26px 0 12px}.cl-e{display:flex;gap:18px;background:#fff;border:1px solid var(--rule);border-radius:18px;padding:16px 22px;margin-bottom:12px}
+  .cl-d{flex:none;width:62px;text-align:center;border-radius:14px;background:var(--navy);color:#fff;padding:8px 0}.cl-d small{display:block;font-weight:700;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#e8c777}.cl-d b{font:600 26px/1.1 "Source Serif 4",serif}
+  .cl-e.x{opacity:.55}.cl-t{font:600 17px "Source Serif 4",serif;color:var(--navy)}.cl-i{font-size:14px;color:#5d6b80;margin-top:2px}`;
+  document.head.appendChild(style);
+  content.innerHTML = '<div class="br-skel"></div>';
+  let rows = [];
+  try { rows = (await getDocs(collection(db, "calendarEvents"))).docs.map(d => ({ _id: d.id, ...d.data() })); }
+  catch (e) { console.error(e); content.innerHTML = '<div class="br-empty">The calendar couldn\'t be loaded right now. Please try again shortly.</div>'; throw e; }
+  const types = [...new Set(rows.map(r => r.type).filter(Boolean))].sort();
+  bar.className = "br-bar";
+  bar.innerHTML = `<select id="v" aria-label="When"><option value="up">Upcoming</option><option value="past">Past</option><option value="all">All dates</option></select>
+    <select id="t" aria-label="Type"><option value="">All types</option>${types.map(t => `<option>${esc(t)}</option>`).join("")}</select>
+    <input id="q" type="search" placeholder="Search events…" autocomplete="off" aria-label="Search">`;
+  const MON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function draw() {
+    const today = todayISO(), v = bar.querySelector("#v").value, t = bar.querySelector("#t").value, q = bar.querySelector("#q").value.toLowerCase().trim();
+    const list = rows.filter(r => r.date && (v === "all" || (v === "up" ? r.date >= today : r.date < today)) && (!t || r.type === t) && (!q || JSON.stringify(r).toLowerCase().includes(q)));
+    list.sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")) * (v === "past" ? -1 : 1));
+    if (!list.length) { content.innerHTML = '<div class="br-empty">No events to show.</div>'; return; }
+    let last = "", h = "";
+    for (const r of list) {
+      const [y, m, d] = r.date.split("-").map(Number), key = `${MON[m - 1]} ${y}`;
+      if (key !== last) { h += `<div class="cl-m">${key}</div>`; last = key; }
+      const cancelled = /^CANCELLED/i.test(r.title || ""), run = r.run && r.run.status && r.run.status !== "Not started" ? r.run.status : "";
+      const bills = (Array.isArray(r.bills) ? r.bills : []).map(n => `<a href="/bills/#${esc(n)}">No. ${esc(n)}</a>`).join(", ");
+      h += `<div class="cl-e ${cancelled ? "x" : ""}"><div class="cl-d"><small>${MON[m - 1].slice(0, 3)}</small><b>${d}</b></div><div style="flex:1">
+        <div class="cl-t">${esc(r.title || r.type)}</div>
+        <div class="cl-i">${esc([r.type, [r.time, r.endTime].filter(Boolean).join(" – "), r.location].filter(Boolean).join(" · "))}</div>
+        ${r.description ? `<div style="margin-top:8px;font-size:14.5px">${esc(r.description)}</div>` : ""}
+        ${bills ? `<div class="cl-i" style="margin-top:6px">Bills: ${bills}</div>` : ""}
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${run ? `<span class="br-b ${run === "Adjourned" ? "n" : "g"}">${esc(run)}</span>` : ""}${docEmbed("Agenda", r.agendaUrl)}</div></div></div>`;
     }
-
-    const list = selected ? events.filter(e => e.date === selected) : inMonth;
-    const monthName = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    root.innerHTML = `
-      <div class="card">
-        <div class="cal-head">
-          <h2>${monthName}</h2>
-          <button class="btn btn-outline btn-sm" data-nav="-1">&larr; Prev</button>
-          <button class="btn btn-outline btn-sm" data-nav="0">Today</button>
-          <button class="btn btn-outline btn-sm" data-nav="1">Next &rarr;</button>
-        </div>
-        <div class="legend">${Object.entries(TYPES).map(([k, c]) => `<span class="${c}">${k}</span>`).join("")}</div>
-        <div class="cal-grid">${cells}</div>
-      </div>
-      <div class="card sched">
-        <h3>${selected ? esc(fmtDate(selected)) : "Schedule for " + monthName}</h3>
-        ${selected ? '<p style="margin-bottom:.8rem"><a href="#" data-clear style="color:#0b1f3a;font-weight:600;font-size:13px">Show the whole month</a></p>' : ""}
-        ${list.length ? list.map(evCard).join("") : '<div class="empty-state" style="padding:1.2rem 0">Nothing scheduled.</div>'}
-      </div>`;
+    content.innerHTML = h;
   }
-
-  root.addEventListener("click", e => {
-    const nav = e.target.closest("[data-nav]");
-    if (nav) {
-      const n = +nav.dataset.nav;
-      if (n === 0) { y = now.getFullYear(); m = now.getMonth(); } else { m += n; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } }
-      selected = null; history.replaceState(null, "", `#${y}-${pad(m + 1)}`); render(); return;
-    }
-    if (e.target.closest("[data-clear]")) { e.preventDefault(); selected = null; render(); return; }
-    const cell = e.target.closest("[data-day]");
-    if (cell) { selected = selected === cell.dataset.day ? null : cell.dataset.day; render(); }
-  });
-  render();
+  bar.addEventListener("input", draw);
+  draw();
 </script>
-</body>
-</html>
+</body></html>

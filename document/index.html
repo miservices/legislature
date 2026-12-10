@@ -1,36 +1,38 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Document | Michigan Legislature</title>
-<link rel="icon" type="image/png" href="/legislature/legislature.png">
-<link rel="stylesheet" href="../shared/header.css">
-<link rel="stylesheet" href="../shared/pages.css">
-<link rel="stylesheet" href="../shared/doc.css">
+<meta name="description" content="Official bills, enrolled acts and public acts of the Michigan Legislature.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 </head>
 <body>
 <script>window.ACTIVE_NAV = "";</script>
-<div id="site-header"></div>
-<script src="../shared/header.js"></script>
-<div id="app"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main">
+<section class="pb"><div class="w">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a><i>/</i>Document</nav>
+<h1>Official documents</h1><p class="sub">Bills, enrolled acts and public acts, in their official format.</p>
+</div></section>
+<div class="w pgb" style="padding-top:26px">
+<div id="filters"></div>
+<div id="content"></div>
+</div>
+</main>
 <script type="module">
-  import { mountShell } from "../shared/shell.js";
-  import { auth, db, onAuthStateChanged, doc, getDoc, getDocs, collection, query, where } from "../shared/fb.js";
-  import { renderDoc, docTitle, fitPages, billPdf, fromDraft } from "../shared/docs.js?v=4";
-  import { esc } from "../shared/util.js";
+  import { auth, db, onAuthStateChanged, doc, getDoc, getDocs, collection, query, where, esc, injectStyles } from "https://legislature.migovt.org/browse.js";
+  import { renderDoc, docTitle, fitPages, billPdf, fromDraft } from "https://legislature.migovt.org/dashboard/shared/docs.js";
 
-  mountShell({ eyebrow: "Official documents", title: "Document", sub: "Bills, enrolled acts and public acts.", filters: false, card: false });
+  injectStyles();
   const root = document.getElementById("content");
   const RANK = { introduced: 0, substitute: 1, amended: 1, enrolled: 2, act: 3 };
   const idOf = h => { h = decodeURIComponent(h.replace(/^#/, "")).replace(/^\/+/, ""); const m = h.match(/^(bill|res|act|enrolled)\/(\d+)$/); return m ? (m[1] === "enrolled" ? `bill-${m[2]}-enrolled` : `${m[1]}-${m[2]}`) : h; };
   const signedIn = new Promise(res => { const off = onAuthStateChanged(auth, () => { off(); res(); }); });
+  const loadPdf = () => window.jspdf ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 
   async function load() {
     const id = idOf(location.hash);
-    if (!id) return root.innerHTML = '<div class="dv-note">No document selected. Open one from a bill, resolution or public act page.</div>';
-    root.innerHTML = '<p class="lead">Loading…</p>';
+    if (!id) return root.innerHTML = '<div class="br-note">No document selected. Open one from a bill, resolution or public act page.</div>';
+    root.innerHTML = '<div class="br-skel"></div>';
     let d, versions = [], priv = false;
     try {
       const m = id.match(/^(proposal|draft)\/(.+)$/);
@@ -47,30 +49,30 @@
           .sort((a, b) => (RANK[a.type] - RANK[b.type]) || ((a.sub || 0) - (b.sub || 0)));
       }
     } catch (e) {
-      return root.innerHTML = `<div class="dv-note">${e.message === "missing" ? "That document doesn't exist." : "You don't have permission to view that document."}</div>`;
+      return root.innerHTML = `<div class="br-note">${e.message === "missing" ? "That document doesn't exist." : "You don't have permission to view that document."}</div>`;
     }
     document.title = docTitle(d) + " | Michigan Legislature";
-    const rec = d.type === "act" || d.type === "enrolled" ? `../public-acts/#${d.actNumber || d.number}` : d.kind === "resolution" ? `../resolutions/#${d.number}` : `../bills/#${d.number}`;
+    const isAct = d.type === "act" || d.type === "enrolled";
+    const rec = isAct ? `/public-acts/#${d.actNumber || d.number}` : d.kind === "resolution" ? `/resolutions/#${d.number}` : `/bills/#${d.number}`;
     root.innerHTML = `
       <div class="dv-bar"><h2 class="dv-title">${esc(docTitle(d))}</h2><span class="grow"></span>
-        ${d.number && !priv ? `<a class="btn btn-outline btn-sm" href="${rec}">${d.type === "act" || d.type === "enrolled" ? "Public act record" : "Tracker page"}</a>` : ""}
-        <button class="btn btn-outline btn-sm" id="md">Markdown</button>
-        <button class="btn btn-primary btn-sm" id="pdf">${d.type === "enrolled" || d.type === "act" ? "Print / Save PDF" : "Download PDF"}</button></div>
+        ${d.number && !priv ? `<a class="br-btn" href="${rec}">${isAct ? "Public act record" : "Tracker page"}</a>` : ""}
+        <button class="br-btn" id="md">Markdown</button>
+        <button class="br-btn" id="pdf" style="background:#10264a;color:#fff;border-color:#10264a">${isAct ? "Print / Save PDF" : "Download PDF"}</button></div>
       ${versions.length > 1 ? `<div class="dv-tabs">${versions.map(v => `<a href="#${esc(v.id)}" class="${v.id === d.id ? "on" : ""}">${esc(v.label || v.type)}</a>`).join("")}</div>` : ""}
       ${priv ? '<div class="dv-note">This is an unpublished draft. The number and date are assigned when the bill is introduced.</div>' : ""}
       <div id="doc">${renderDoc(d)}</div>`;
-    if (d.type !== "enrolled" && d.type !== "act") fitPages(document.getElementById("doc"));
+    if (!isAct) fitPages(document.getElementById("doc"));
     document.getElementById("md").onclick = () => {
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([d.md || ""], { type: "text/markdown" })); a.download = `${d.id.replace(/\//g, "-")}.md`; a.click();
     };
-    document.getElementById("pdf").onclick = () => {
-      if (d.type === "enrolled" || d.type === "act") return window.print();
-      if (!window.jspdf) return window.print();
+    document.getElementById("pdf").onclick = async () => {
+      if (isAct) return window.print();
+      try { await loadPdf(); } catch { return window.print(); }
       billPdf(window.jspdf.jsPDF, d).save(`${docTitle(d)}.pdf`);
     };
   }
   window.addEventListener("hashchange", load);
   load();
 </script>
-</body>
-</html>
+</body></html>
