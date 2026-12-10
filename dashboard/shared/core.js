@@ -687,5 +687,16 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209e";
-export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; let m; try { m = await import(file + "?v=" + BUILD); } catch (e) { throw e instanceof SyntaxError ? new Error(file + " could not be read by the browser (" + e.message + "). Re-upload that exact file as sent and hard-refresh.") : e; } if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
+const BUILD = "20261209f";
+/* A syntax error inside any file a page loads is reported without a file name. Load each shared file on its own to find the one that is damaged. */
+async function diagnose(first) {
+  const lines = [];
+  for (const f of ["bill-docs.js", "legislative.js", "drafting.js", "recordkeeping.js"]) {
+    let note = "";
+    try { const r = await fetch(new URL("./" + f, import.meta.url) + "?t=" + Date.now(), { cache: "no-store" }), t = await r.text(); note = `${r.status}, ${t.length} characters, starts "${t.slice(0, 24).replace(/\s+/g, " ")}"`; } catch { note = "could not be fetched"; }
+    try { await import("./" + f + "?probe=" + Date.now()); lines.push(`${f}: OK (${note})`); } catch (e) { lines.push(`${f}: FAILED with "${e.message}" (${note})`); }
+  }
+  return `A shared file could not be read (${first.message}). ` + lines.join(" | ");
+}
+export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; let m; try { m = await import(file + "?v=" + BUILD); } catch (e) { throw e instanceof SyntaxError ? new Error(await diagnose(e)) : e; }
+      if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
