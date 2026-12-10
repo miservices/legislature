@@ -568,7 +568,7 @@ export async function mountMcl(ctx, mode = "mcl") {
       const sm = sections.filter(s => s.chapter === chapter);
       el.innerHTML = sm.length ? secTable(sm) : '<div class="empty-state" style="padding:1rem 0">No sections here yet. Use “+ Section”.</div>';
     } else {
-      el.innerHTML = chapters.length ? chTable(chapters) : '<div class="empty-state" style="padding:1rem 0">No ${K ? "articles" : "chapters"} yet. Use “+ ${W}”.</div>';
+      el.innerHTML = chapters.length ? chTable(chapters) : `<div class="empty-state" style="padding:1rem 0">No ${K ? "articles" : "chapters"} yet. Use “+ ${W}”.</div>`;
     }
   }
   const chTable = list => `<table class="tbl click"><thead><tr><th>${W}</th><th>Title</th><th>Sections</th></tr></thead><tbody>${list.map(c =>
