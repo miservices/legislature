@@ -77,6 +77,8 @@ const CSS = `
 .br-st.done i{background:var(--navy);border-color:var(--navy);color:#fff}.br-st.done:before,.br-st.cur:before{background:var(--navy)}.br-st.done,.br-st.cur{color:var(--navy)}
 .br-st.cur i{background:var(--gold2);border-color:var(--gold);color:#2b1e00}
 .br-st.fail i{background:#a32d2d;border-color:#a32d2d;color:#fff}.br-st.fail{color:#a32d2d}.br-st.fail:before{background:#a32d2d}.br-st.warn i{background:#d9a21b;border-color:#b8892b;color:#2b1e00}
+.br-tabs{display:flex;gap:2px;border-bottom:2px solid var(--navy);margin:20px 0 18px;overflow-x:auto}.br-tabs button{font:600 14.5px inherit;border:0;background:none;padding:10px 16px;cursor:pointer;color:#5d6b80;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}.br-tabs button:hover{color:var(--navy)}.br-tabs button.on{color:var(--navy);border-bottom-color:var(--gold2,#c8a24a)}.br-tabs i{font-style:normal;font-size:12px;background:#e6ebf3;color:#43526b;border-radius:99px;padding:1px 8px;margin-left:6px}
+.br-pane{display:none}.br-pane.on{display:block}.br-lst{width:100%;border-collapse:collapse;font-size:14.5px}.br-lst th{text-align:left;font:700 11px inherit;letter-spacing:.1em;text-transform:uppercase;color:#5d6b80;padding:8px 12px;border-bottom:2px solid #dde3ec}.br-lst td{padding:11px 12px;border-bottom:1px solid #eef1f6;vertical-align:top}.br-lst tr:hover td{background:#f8fafd}.br-none{color:#8793a3;padding:6px 0}.br-notes{white-space:pre-wrap;font-size:15px;line-height:1.65}
 .br-tl{border-left:2px solid var(--navy);margin-left:6px}
 .br-tl div{position:relative;padding:8px 0 8px 18px;font-size:14.5px}.br-tl div:before{content:"";position:absolute;left:-7px;top:15px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--navy)}.br-tl div.last:before{background:var(--gold2);border-color:var(--gold)}
 .br-note{margin:10px 0;padding:11px 14px;border-radius:12px;background:#fdf5df;border:1px solid #e8d08b;color:#6d4b00;font-size:14px}
@@ -242,6 +244,8 @@ export async function startLaw({ mode }) {
     (await getDocs(collection(db, "mclChapters"))).docs.forEach(d => { const x = d.data(), c = String(x.cite || d.id); chapters[c] = { ...x, cite: c }; });
     (await getDocs(collection(db, "mclSections"))).docs.forEach(d => { const x = d.data(), c = String(x.cite || d.id); sections[c] = { ...x, cite: c, chapter: String(x.chapter || c.split(".")[0]) }; });
   } catch (e) { console.error(e); content.innerHTML = empty("This couldn't be loaded right now. Please try again shortly."); return; }
+  let acts = [];
+  try { acts = (await getDocs(collection(db, "publicActs"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { console.error(e); }
   const isConst = c => !!chapters[c] && chapters[c].kind === "constitution";
   const inMode = c => isConst(c) === constMode;
   const chList = Object.keys(chapters).filter(inMode).sort(natCompare);
@@ -273,14 +277,30 @@ export async function startLaw({ mode }) {
       banner(k ? roman(c) : c, k ? "Article " + roman(c) + " — " + chTitle(c) : chTitle(c), `${plural(list.length, "section")} codified`) +
       (list.length ? `<div class="br-tbl">${list.map(rowHtml).join("")}</div>` : empty("No sections have been codified here yet."));
   }
+  /* History, amendments, cited-by and notes, each in its own tab. */
+  const splitHistory = h => String(h || "").split(/\n+/).flatMap(l => l.split(/\.\s+(?=\d{4}\s+PA\b)/)).map(x => x.trim().replace(/\.?$/, ".")).filter(x => x.length > 1);
+  const actDate = a => a.effectiveDate ? new Date(a.effectiveDate + "T12:00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "";
+  function sectionTabs(cite, s) {
+    const hist = splitHistory(s.history), isArr = v => Array.isArray(v) ? v : v ? [v] : [];
+    const amend = acts.filter(a => isArr(a.amends).map(String).includes(cite)).sort((x, y) => (y.year - x.year) || (Number(y.number) - Number(x.number)));
+    const esc2 = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp("(^|[^0-9.])" + esc2(cite) + "(?![0-9]|\\.[0-9])");
+    const cited = secList.filter(c => c !== cite && re.test(sections[c].text || ""));
+    const notes = String(s.notes || "").trim();
+    const tab = (k, name, n, on) => `<button type="button" data-tab="${k}" class="${on ? "on" : ""}">${name}${n != null ? `<i>${n}</i>` : ""}</button>`;
+    return `<div class="br-tabs" role="tablist">${tab("text", "Text", null, true)}${tab("hist", "History", hist.length)}${tab("amend", "Amendments", amend.length)}${tab("cited", "Cited by", cited.length)}${tab("notes", "Notes", notes ? 1 : 0)}</div>
+      <div class="br-pane on" data-pane="text"><div class="br-law">${lawText(s.text) || '<p style="color:#8793a3">No text is on file for this section.</p>'}</div></div>
+      <div class="br-pane" data-pane="hist">${hist.length ? `<table class="br-lst"><thead><tr><th>#</th><th>History</th></tr></thead><tbody>${hist.map((h, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(h)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No history is on file for this section.</div>'}</div>
+      <div class="br-pane" data-pane="amend">${amend.length ? `<table class="br-lst"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td style="white-space:nowrap"><a href="/public-acts/#${esc(a.number != null && a.year ? a.year + "-" + a.number : a.id)}">${esc(a.year ? a.year + " PA " + a.number : a.id)}</a></td><td>${esc(a.title || "")}</td><td style="white-space:nowrap">${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No public act has amended this section.</div>'}</div>
+      <div class="br-pane" data-pane="cited">${cited.length ? `<table class="br-lst"><thead><tr><th>Section</th><th>Title</th></tr></thead><tbody>${cited.map(c => `<tr><td style="white-space:nowrap"><a href="#${esc(c)}">${esc(label(c))}</a></td><td>${esc(sections[c].title || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No other section refers to this one.</div>'}</div>
+      <div class="br-pane" data-pane="notes">${notes ? `<div class="br-notes">${esc(notes)}</div>` : '<div class="br-none">There are no notes on this section.</div>'}</div>`;
+  }
   function viewSection(cite) {
     const s = sections[cite];
     if (!s || !inMode(s.chapter)) return crumbs([{ label: "Not found" }]) + empty(`${esc(cite)} could not be found.`);
     const c = s.chapter, k = isConst(c), sib = secsOf(c), i = sib.indexOf(cite), prev = i > 0 ? sib[i - 1] : null, next = i < sib.length - 1 ? sib[i + 1] : null;
     return crumbs([{ label: k ? "Article " + esc(roman(c)) : "Chapter " + esc(c), href: esc(c) }, { label: esc(label(cite)) }]) + `
       <div class="br-lay"><div class="br-card"><span class="br-b n">${esc(label(cite))}</span><h2 class="t">${esc(s.title || "")}</h2>
-        <div class="br-law" style="margin-top:14px">${lawText(s.text) || '<p style="color:#8793a3">No text is on file for this section.</p>'}</div>
-        ${s.history ? `<div class="br-note" style="background:#f4f6fa;border-color:#dde3ec;color:#5d6b80;margin-top:22px"><b>History:</b> ${esc(s.history)}</div>` : ""}
+        ${sectionTabs(cite, s)}
         <div class="br-acts"><button class="br-btn" data-print="${esc(cite)}">Print</button><button class="br-btn" data-copy="${esc(cite)}">Copy link</button></div></div>
       <aside class="br-side"><h4>${k ? "Article " + esc(roman(c)) : "In this chapter"}</h4>
         ${prev ? `<a href="#${esc(prev)}">&larr; ${esc(label(prev))}</a>` : ""}<a href="#${esc(c)}">All sections</a>${next ? `<a href="#${esc(next)}">${esc(label(next))} &rarr;</a>` : ""}</aside></div>`;
@@ -307,6 +327,8 @@ export async function startLaw({ mode }) {
   content.addEventListener("click", e => {
     const cp = e.target.closest("[data-copy]");
     if (cp) { navigator.clipboard && navigator.clipboard.writeText(location.origin + location.pathname + "#" + cp.dataset.copy); const t = cp.textContent; cp.textContent = "Copied"; setTimeout(() => cp.textContent = t, 1400); return; }
+    const tb = e.target.closest("[data-tab]");
+    if (tb) { const card = tb.closest(".br-card"); card.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b === tb)); card.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("on", p.dataset.pane === tb.dataset.tab)); return; }
     if (e.target.closest("[data-print]")) window.print();
   });
   window.addEventListener("hashchange", route);

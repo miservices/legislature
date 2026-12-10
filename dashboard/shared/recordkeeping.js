@@ -598,7 +598,8 @@ export async function mountMcl(ctx, mode = "mcl") {
       ]),
       { key: "title", label: "Title", req: true, full: !!item },
       { key: "text", label: "Text (indent subsections with (a), (i), 1) …)", type: "textarea", rows: 14, full: true },
-      { key: "history", label: "History", type: "textarea", rows: 2, full: true, hint: "Added to automatically when you record an amendment below." }
+      { key: "history", label: "History", type: "textarea", rows: 2, full: true, hint: "Added to automatically when you record an amendment below." },
+      { key: "notes", label: "Notes (shown on the public Notes tab)", type: "textarea", rows: 3, full: true }
     ];
     form = buildForm(fields, item || null, await prepare(fields), { seed: { chapter } });
     ctx.panel.innerHTML = `<div class="card"><div class="bar"><button class="btn btn-outline btn-sm" data-act="${item ? "cancelEdit" : "back"}">&larr; Back</button><h2>${item ? "Edit " + esc(secLabel(item)) : "New section"}</h2></div>
@@ -654,7 +655,7 @@ export async function mountMcl(ctx, mode = "mcl") {
       if (errs.length) { b.disabled = false; return ctx.flash(errs[0], "err"); }
       const cite = editing.item ? editing.item.cite : `${data.chapter}.${String(data.num).trim()}`;
       if (!editing.item && sections.some(s => s.cite === cite)) { b.disabled = false; return ctx.flash(`${K ? "That section" : "MCL " + cite} already exists.`, "err"); }
-      const rec = { cite, chapter: editing.item ? editing.item.chapter : String(data.chapter), title: data.title, text: data.text, history: data.history };
+      const rec = { cite, chapter: editing.item ? editing.item.chapter : String(data.chapter), title: data.title, text: data.text, history: data.history, notes: data.notes || "" };
       const batch = writeBatch(db); batch.set(doc(db, "mclSections", cite.replace(/\//g, "-")), { ...rec, ...stamp(who) }); await batch.commit();
       invalidate("mclSections"); await reload(); await sectionView(sections.find(x => x.cite === cite)); ctx.flash("Section saved.");
     }),
