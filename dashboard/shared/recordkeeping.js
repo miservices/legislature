@@ -6,8 +6,8 @@ import {
   todayISO, longDate, addDays, load, invalidate, stamp, dated, appendHistory, syncAmendments, writePublicAct,
   prepare, buildForm, fmt, headerHtml, factsHtml, proseHtml, docsHtml, auditHtml, prepActions, actionBarHtml, pickAction, chipPicker
 } from "./core.js";
-import { extractDirectives, billToActMd, applyDirective, cleanMd, fullDate, blocks, runsText, cleanRuns } from "./docs.js";
-import { loadEnv, votesHtml, panelHtml, runProcess, SPEAKER_ROLES, reslot, autoReferDue } from "./process.js";
+import { extractDirectives, billToActMd, applyDirective, cleanMd, fullDate, blocks, runsText, cleanRuns } from "./bill-docs.js";
+import { loadEnv, votesHtml, panelHtml, runProcess, SPEAKER_ROLES, reslot, autoReferDue } from "./legislative.js";
 
 /* ================================================================
    Record editors (public acts, orders, journals, calendar, admin code)

@@ -2,10 +2,10 @@
    Dashboard core: Firebase, small helpers, form widgets, the page frame (sign-in, menu) and the page loader.
    Every dashboard page is a tiny index.html that calls start("<page>"). Files in this folder:
      core.js      this file (Firebase, helpers, widgets, page frame, styles)
-     docs.js      bill / enrolled act / public act document engine
-     write.js     overview, my proposals, bill drafter
-     process.js   review, committees, sessions and the floor, committee and floor votes
-     records.js   bills, resolutions, public acts, MCL, MCL placement, administrative code, journals, calendar
+     bill-docs.js  bill / enrolled act / public act document engine
+     drafting.js overview, my proposals, bill drafter
+     legislative.js review, committees, sessions and the floor, committee and floor votes
+     recordkeeping.js bills, resolutions, public acts, MCL, MCL placement, administrative code, journals, calendar
    ============================================================================ */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
 import {
@@ -407,22 +407,22 @@ const SITE_NAME = "Michigan Legislature Dashboard";
 /* Every dashboard page. slug = folder under /dashboard/. admin = Speaker, Deputy Speaker, Speaker Pro Tempore, Clerk only.
    coll = the Firestore collection a record-editor page manages. mod = [file, exported function]. */
 export const PAGES = {
-  overview:   { slug: "",             label: "Overview",         title: "Dashboard",         group: "Dashboard", sub: "Your account, committee assignments and what is coming up.", mod: ["./write.js", "overview"] },
-  proposals:  { slug: "proposals/",   label: "My proposals",     group: "Dashboard", sub: "Bills and resolutions you have submitted.", mod: ["./write.js", "proposals"] },
-  drafter:    { slug: "drafter/",     label: "Bill drafter",     group: "Dashboard", sub: "Write bills and resolutions here. Your work saves as you type; submit it when it is ready.", mod: ["./write.js", "mountDrafter"] },
-  review:     { slug: "review/",      label: "Review proposals", group: "Dashboard", admin: true, sub: "Introduce new bills and refer them to committees. Anything not referred within 10 days goes to the committee the sponsor recommended.", mod: ["./process.js", "review"] },
+  overview:   { slug: "",             label: "Overview",         title: "Dashboard",         group: "Dashboard", sub: "Your account, committee assignments and what is coming up.", mod: ["./drafting.js", "overview"] },
+  proposals:  { slug: "proposals/",   label: "My proposals",     group: "Dashboard", sub: "Bills and resolutions you have submitted.", mod: ["./drafting.js", "proposals"] },
+  drafter:    { slug: "drafter/",     label: "Bill drafter",     group: "Dashboard", sub: "Write bills and resolutions here. Your work saves as you type; submit it when it is ready.", mod: ["./drafting.js", "mountDrafter"] },
+  review:     { slug: "review/",      label: "Review proposals", group: "Dashboard", admin: true, sub: "Introduce new bills and refer them to committees. Anything not referred within 10 days goes to the committee the sponsor recommended.", mod: ["./legislative.js", "review"] },
 
-  committees: { slug: "committees/",  label: "Committees",       group: "Legislative process", sub: "Rosters, hearings and the bills in each committee.", mod: ["./process.js", "mountCommittees"] },
-  sessions:   { slug: "sessions/",    label: "Sessions",         group: "Legislative process", sub: "Regular, special and emergency floor sessions, their agendas and the roll call.", mod: ["./process.js", "mountSessions"] },
+  committees: { slug: "committees/",  label: "Committees",       group: "Legislative process", sub: "Rosters, hearings and the bills in each committee.", mod: ["./legislative.js", "mountCommittees"] },
+  sessions:   { slug: "sessions/",    label: "Sessions",         group: "Legislative process", sub: "Regular, special and emergency floor sessions, their agendas and the roll call.", mod: ["./legislative.js", "mountSessions"] },
 
-  bills:       { slug: "bills/",       label: "Bills",            group: "Official record", admin: true, coll: "bills", sub: "Move bills through the process; the timeline and links update themselves.", mod: ["./records.js", "bills"] },
-  resolutions: { slug: "resolutions/", label: "Resolutions",      group: "Official record", admin: true, coll: "resolutions", sub: "Move resolutions through the process; the timeline updates itself.", mod: ["./records.js", "resolutions"] },
-  codify:      { slug: "codify/",      label: "MCL placement",    group: "Official record", admin: true, sub: "Place the sections of passed bills in the Michigan Compiled Laws.", mod: ["./records.js", "mountCodify"] },
-  publicActs:  { slug: "public-acts/", label: "Public Acts",      group: "Official record", admin: true, coll: "publicActs", sub: "Create and edit public acts.", mod: ["./records.js", "mountRecords"] },
-  mcl:         { slug: "mcl/",         label: "Compiled Laws",    title: "Michigan Compiled Laws", group: "Official record", admin: true, sub: "Chapters and sections of the Michigan Compiled Laws.", mod: ["./records.js", "mountMcl"] },
-  macRules:    { slug: "mac/",         label: "Administrative Code", group: "Official record", admin: true, coll: "macRules", sub: "Rules in the Michigan Administrative Code.", mod: ["./records.js", "mountRecords"] },
-  journals:    { slug: "journals/",    label: "Journals",         group: "Official record", admin: true, coll: "journals", sub: "Create and edit journals.", mod: ["./records.js", "mountRecords"] },
-  calendar:    { slug: "calendar/",    label: "Calendar",         group: "Official record", admin: true, coll: "calendarEvents", sub: "Floor sessions, hearings and committee meetings.", mod: ["./records.js", "mountRecords"] }
+  bills:       { slug: "bills/",       label: "Bills",            group: "Official record", admin: true, coll: "bills", sub: "Move bills through the process; the timeline and links update themselves.", mod: ["./recordkeeping.js", "bills"] },
+  resolutions: { slug: "resolutions/", label: "Resolutions",      group: "Official record", admin: true, coll: "resolutions", sub: "Move resolutions through the process; the timeline updates itself.", mod: ["./recordkeeping.js", "resolutions"] },
+  codify:      { slug: "codify/",      label: "MCL placement",    group: "Official record", admin: true, sub: "Place the sections of passed bills in the Michigan Compiled Laws.", mod: ["./recordkeeping.js", "mountCodify"] },
+  publicActs:  { slug: "public-acts/", label: "Public Acts",      group: "Official record", admin: true, coll: "publicActs", sub: "Create and edit public acts.", mod: ["./recordkeeping.js", "mountRecords"] },
+  mcl:         { slug: "mcl/",         label: "Compiled Laws",    title: "Michigan Compiled Laws", group: "Official record", admin: true, sub: "Chapters and sections of the Michigan Compiled Laws.", mod: ["./recordkeeping.js", "mountMcl"] },
+  macRules:    { slug: "mac/",         label: "Administrative Code", group: "Official record", admin: true, coll: "macRules", sub: "Rules in the Michigan Administrative Code.", mod: ["./recordkeeping.js", "mountRecords"] },
+  journals:    { slug: "journals/",    label: "Journals",         group: "Official record", admin: true, coll: "journals", sub: "Create and edit journals.", mod: ["./recordkeeping.js", "mountRecords"] },
+  calendar:    { slug: "calendar/",    label: "Calendar",         group: "Official record", admin: true, coll: "calendarEvents", sub: "Floor sessions, hearings and committee meetings.", mod: ["./recordkeeping.js", "mountRecords"] }
 };
 
 function frame() {
@@ -554,5 +554,5 @@ export async function startDash({ page, render }) {
 }
 
 /* Each page's index.html calls start("<page key>"); the page's code is loaded on demand. */
-const BUILD = "20261209a";
-export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; const m = await import(file + "?v=" + BUILD); if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });
+const BUILD = "20261209b";
+export const start = page => startDash({ page, render: async ctx => { const [file, fn] = PAGES[page].mod; const m = await import(file + "?v=" + BUILD); if (typeof m[fn] !== "function") throw new Error(file + " is out of date (missing " + fn + "; found: " + Object.keys(m).join(", ") + "). Re-upload it to /dashboard/shared/ and hard-refresh."); return m[fn](ctx); } });

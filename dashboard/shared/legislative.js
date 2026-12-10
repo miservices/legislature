@@ -7,7 +7,7 @@ import {
   esc, asList, COMMITTEES, SPECIAL_COMMITTEES, slug, tsDate, load, invalidate, stamp, dated, longDate, todayISO, addDays,
   chipPicker, legislatorOptions, syncAmendments, propCard, BASE, SITE
 } from "./core.js";
-import { extractDirectives } from "./docs.js";
+import { extractDirectives } from "./bill-docs.js";
 
 
 export const REF_DAYS = 10;
