@@ -1,344 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Home | Michigan Legislature</title>
-<link rel="icon" type="image/png" href="/legislature/legislature.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- Shared header styles (disclaimer, masthead, nav, notice bar) -->
-<link rel="stylesheet" href="shared/header.css">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Michigan Legislature</title>
+<meta name="description" content="Meet the legislators, read the Michigan Compiled Laws and follow bills in the Michigan Legislature.">
+<meta name="theme-color" content="#10264a">
+<link rel="icon" type="image/png" href="https://legislature.migovt.org/legislature.png">
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#111827;background:#f3f4f6;font-size:15px;line-height:1.6}
-a{color:inherit;text-decoration:none}
-
-.icon{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-0.125em;flex-shrink:0;display:inline-block}
-
-/* Shared max-width container so nothing hugs the browser edge on wide viewports */
-.wrap{max-width:1240px;margin:0 auto;padding:0 2.5rem}
-@media(max-width:720px){.wrap{padding:0 1.25rem}}
-
-/* ---------- HERO ---------- */
-.hero{position:relative;background:linear-gradient(155deg,#0b1f3a 0%,#0e2c52 55%,#123a63 100%);overflow:hidden;padding:3.4rem 0 3rem}
-.hero::before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle at 1px 1px, rgba(255,255,255,.06) 1px, transparent 0);background-size:22px 22px;opacity:.6;pointer-events:none}
-.hero-inner{position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:2.5rem;align-items:center}
-@media(max-width:860px){.hero-inner{grid-template-columns:1fr}}
-
-.hero-eyebrow{display:inline-flex;align-items:center;gap:.5rem;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#fbbf24;margin-bottom:1rem}
-.hero-eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 4px rgba(251,191,36,.18)}
-.hero h1{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:clamp(28px,3.6vw,42px);line-height:1.12;color:#fff;letter-spacing:-.01em;max-width:19ch;margin-bottom:.9rem}
-.hero-sub{font-size:14.5px;color:rgba(255,255,255,.72);max-width:46ch;margin-bottom:1.6rem}
-
-.hero-search{display:flex;border-radius:6px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,.28);max-width:560px}
-.hero-search select{padding:.8rem .9rem;font-size:13px;border:none;border-right:1px solid #e5e7eb;background:#f9fafb;color:#374151;outline:none;cursor:pointer;white-space:nowrap}
-.hero-search input{flex:1;padding:.8rem 1rem;font-size:14px;border:none;outline:none;background:#fff;color:#111827;min-width:0}
-.hero-search button{padding:.8rem 1.5rem;background:#fbbf24;color:#3f2d00;border:none;cursor:pointer;font-size:14px;font-weight:700;white-space:nowrap;transition:background .15s}
-.hero-search button:hover{background:#f7ce5c}
-
-.hero-links{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin-top:1.4rem}
-.hero-links a{font-size:12.5px;color:rgba(255,255,255,.68);border-bottom:1px solid rgba(255,255,255,.28);padding-bottom:2px;transition:color .12s,border-color .12s}
-.hero-links a:hover{color:#fff;border-color:#fbbf24}
-
-.hero-art{position:relative;display:flex;align-items:center;justify-content:center}
-.hero-art svg{width:100%;max-width:340px;height:auto}
-.mitten-fill{fill:url(#mittenGrad)}
-.mitten-outline{fill:none;stroke:rgba(251,191,36,.85);stroke-width:1.6}
-.lake-line{stroke:rgba(255,255,255,.55);stroke-width:1.3;stroke-dasharray:3 4;fill:none}
-.mitten-dot{fill:#fbbf24}
-.mitten-label{font-family:'Inter',sans-serif;font-size:6.5px;fill:rgba(255,255,255,.85);letter-spacing:.02em}
-.mitten-label-strong{font-family:'Inter',sans-serif;font-size:6.5px;font-weight:700;fill:#fbbf24}
-.mitten-tag{fill:rgba(11,31,58,.72);stroke:rgba(251,191,36,.6);stroke-width:.6}
-
-/* ---------- PAGE BODY ---------- */
-.page-body{display:grid;grid-template-columns:1fr 300px;gap:2.5rem;align-items:start;padding:2.5rem 0}
-
-@media(max-width:720px){.page-body{grid-template-columns:1fr}}
-
-.section-label{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#9ca3af;margin-bottom:.75rem}
-
-.quick-nav{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#e5e7eb;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:2.25rem}
-.qn-item{background:#fff;padding:.9rem 1.1rem;display:flex;align-items:center;gap:.75rem;transition:background .12s;cursor:pointer}
-.qn-item:hover{background:rgba(11,31,58,.05)}
-.qn-item .icon{font-size:19px;color:#0b1f3a;flex-shrink:0}
-.qn-item-text .title{font-size:13.5px;font-weight:500;color:#111827}
-.qn-item-text .sub{font-size:11.5px;color:#6b7280;margin-top:1px}
-.qn-arrow{margin-left:auto;color:#9ca3af;font-size:14px;flex-shrink:0}
-
-.activity-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:.75rem}
-.activity-head h2{font-family:'Fraunces',Georgia,serif;font-size:19px;font-weight:600;color:#0b1f3a}
-.activity-head a{font-size:13px;color:#0b1f3a}
-.activity-head a:hover{text-decoration:underline}
-
-.activity-list{border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:2.25rem}
-.activity-item{display:grid;grid-template-columns:72px 1fr;background:#fff;border-bottom:1px solid #f3f4f6;transition:background .1s}
-.activity-item:last-child{border-bottom:none}
-.activity-item:hover{background:#f9fafb}
-.ai-date{padding:.8rem .75rem;font-size:12px;color:#9ca3af;border-right:1px solid #f3f4f6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1px;background:#fafafa}
-.ai-date .day{font-size:21px;font-weight:600;color:#0b1f3a;line-height:1}
-.ai-date .mon{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#9ca3af}
-.ai-body{padding:.85rem 1.15rem}
-.ai-bill{display:flex;align-items:center;gap:.45rem;margin-bottom:.2rem;flex-wrap:wrap}
-.ai-bill a{font-size:13.5px;font-weight:600;color:#0b1f3a}
-.ai-bill a:hover{text-decoration:underline}
-.ai-title{font-size:13.5px;font-weight:600;color:#111827}
-.chip{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;letter-spacing:.02em;text-transform:uppercase}
-.chip-bill{background:rgba(11,31,58,.08);color:#0b1f3a}
-.chip-r{background:#d1fae5;color:#065f46}
-.ai-action{font-size:13px;color:#374151;line-height:1.45}
-.ai-desc{font-size:12.5px;color:#6b7280;line-height:1.45;margin-top:3px}
-.ai-vote{font-size:11.5px;color:#9ca3af;margin-top:3px}
-
-.sidebar{}
-.sidebar-card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;margin-bottom:1.25rem}
-.sidebar-card-head{padding:.65rem 1.1rem;background:#0b1f3a}
-.sidebar-card-head h3{font-size:13px;font-weight:600;color:#fff;letter-spacing:.02em}
-.sidebar-card-body{}
-.sc-link{display:flex;align-items:center;justify-content:space-between;padding:.6rem 1.1rem;font-size:13px;color:#374151;transition:background .1s;border-bottom:1px solid #f3f4f6}
-.sc-link:last-child{border-bottom:none}
-.sc-link:hover{background:rgba(11,31,58,.05);color:#0b1f3a}
-.sc-link .icon{font-size:13px;color:#9ca3af;flex-shrink:0}
-
-.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
-.stat-box{padding:.9rem 1.1rem;text-align:center;border-right:1px solid #f3f4f6;border-bottom:1px solid #f3f4f6}
-.stat-box:nth-child(2n){border-right:none}
-.stat-box:nth-last-child(-n+2){border-bottom:none}
-.stat-box .n{font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:600;color:#0b1f3a;line-height:1}
-.stat-box .l{font-size:11px;color:#9ca3af;margin-top:3px}
-
-.spotlight{background:linear-gradient(135deg,#0b1f3a,#15294f);border-radius:8px;padding:1.2rem 1.1rem;margin-bottom:1.25rem;color:#fff}
-.spotlight h3{font-size:13px;font-weight:600;letter-spacing:.02em;margin-bottom:.5rem;color:#fbbf24;text-transform:uppercase}
-.spotlight p{font-size:13px;line-height:1.5;color:rgba(255,255,255,.85)}
-.spotlight a{display:inline-block;margin-top:.6rem;font-size:12.5px;color:#fff;font-weight:600;text-decoration:underline}
-
-footer{
-  background:#0b1f3a;
-  padding:1.5rem 0;
-}
-
-.footer-copy{
-  font-size:11.5px;
-  color:rgba(255,255,255,.42);
-  line-height:1.55;
-  max-width:none;
-  width:100%;
-  margin:0;
-  text-align:justify;
-}
-</style>
-</head>
+/* Page styles for the Legislature home page. Shared header, nav and footer styles live in shell.js */
+.lead{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}.p{border:1px solid var(--rule);background:#fff;text-align:center}.p .ph{height:210px;border:0;border-bottom:4px solid var(--gold2)}.p b{display:block;font:600 21px var(--head);color:var(--navy);margin-top:14px}.p span{display:block;font-size:13.5px;color:var(--muted);padding:4px 18px 18px}.p em{display:block;font:700 12px var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-style:normal;margin-top:4px}
+.cmt{background:var(--navy);color:#fff;margin-top:42px;padding:50px 0 56px}.cmt .h h2{color:#fff}.cc{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#2c4a7a;border:1px solid #2c4a7a}.cc a{background:var(--mid);color:#fff;padding:22px;font:600 20px var(--head)}.cc a small{display:block;font:400 13px var(--ui);color:#b9c8de;margin-top:4px}.cc a:hover{background:#1f4073;text-decoration:none}.cc a:before{content:'';display:block;width:30px;height:3px;background:var(--gold2);margin-bottom:12px}.cc a.sp:before{background:#9cc4f5}
+.p{border-radius:20px;overflow:hidden;transition:transform .15s,box-shadow .15s}.p:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(16,38,74,.15)}.p .ph{border-radius:0}
+.cmt{border-radius:36px;margin-left:20px;margin-right:20px}.cc{border-radius:20px;overflow:hidden}
+@media(max-width:960px){.lead{grid-template-columns:1fr 1fr}.cc{grid-template-columns:1fr}}@media(max-width:640px){.p .ph{height:150px}.cmt{margin-left:8px;margin-right:8px;border-radius:24px}.p{border-radius:16px}}
+.hero{background:#fff}
+.hero-in{position:relative;height:500px;overflow:hidden;background:var(--dark);border-radius:0;box-shadow:inset 0 14px 22px -10px rgba(0,0,0,.55)}
+.hero-in .scene{position:absolute;right:0;top:0;height:100%;width:min(72%,1000px);-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%);mask-image:linear-gradient(90deg,transparent,#000 24%)}
+.hero-in:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#091628 0%,#091628 30%,rgba(9,22,40,.82) 46%,rgba(9,22,40,.1) 72%,rgba(9,22,40,0) 100%)}
+.hero-in:after{content:"";position:absolute;left:0;right:0;top:0;height:60px;z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(0,0,0,0));pointer-events:none}.hero-t{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;justify-content:center}
+.hero-t .tag{font:700 12px var(--ui);letter-spacing:.26em;text-transform:uppercase;color:var(--gold2);margin-bottom:14px}
+.hero-t h1{font-size:clamp(38px,5.2vw,64px);line-height:1.04;color:#fff;max-width:620px;letter-spacing:-.01em}
+.hero-t p{font:400 20px/1.45 var(--head);color:#dfe8f6;max-width:500px;margin-top:16px}
+@media(max-width:960px){.hero-in{height:auto;min-height:380px}.hero-in .scene{width:100%;opacity:.5;-webkit-mask-image:none;mask-image:none}.hero-in:before{background:linear-gradient(90deg,rgba(9,22,40,.94),rgba(9,22,40,.6))}.hero-t{padding-top:44px;padding-bottom:52px}}
+@media(max-width:640px){.hero-in{border-radius:0}.hero-t h1{font-size:36px}}
+.hero-t h1{max-width:640px}
+.srch{display:flex;max-width:520px;margin-top:26px;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.srch input{flex:1;min-width:0;border:0;font:400 17px var(--ui);padding:16px 20px;outline:0}
+.srch button{border:0;background:var(--gold2);color:var(--navy);font:700 15px var(--ui);padding:0 24px;cursor:pointer}
+.srch button:hover{background:#fff}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:-46px;position:relative;z-index:5}
+.tile{background:#fff;border:1px solid var(--rule);border-radius:16px;box-shadow:0 6px 16px rgba(16,38,74,.16);text-decoration:none;padding:22px 10px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;font:600 17px/1.2 var(--head);color:var(--navy);border-top:4px solid var(--gold2);transition:transform .15s,box-shadow .15s}
+.tile .ic{width:40px;height:40px;color:#17335f}
+.tile:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(16,38,74,.2);text-decoration:none}
+.cta{display:flex;align-items:center;justify-content:space-between;gap:28px;background:var(--goldl);border:1px solid var(--rule);border-left:6px solid var(--gold2);border-radius:20px;padding:30px 36px}
+.cta h2{font-size:28px}.cta p{color:#4a4231;margin-top:6px;max-width:60ch}
+@media(max-width:1100px){.tiles{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}.cta{flex-direction:column;align-items:flex-start}.srch button{padding:0 16px}}
+</style></head>
 <body>
-
-<!-- Injected shared header: disclaimer, masthead, nav, notice bar -->
 <script>window.ACTIVE_NAV = "home";</script>
-<div id="site-header"></div>
-<script src="shared/header.js"></script>
-
-<!-- Icon sprite for the rest of this page's icons -->
-<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
-  <defs>
-    <symbol id="i-arrow-right" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
-    <symbol id="i-file-description" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></symbol>
-    <symbol id="i-calendar-event" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="12" cy="15" r="1.6"/></symbol>
-    <symbol id="i-chart-bar" viewBox="0 0 24 24"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="8"/><line x1="18" y1="20" x2="18" y2="4"/></symbol>
-    <symbol id="i-book-2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
-    <symbol id="i-writing" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
-    <symbol id="i-lock-open" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
-    <symbol id="i-users-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A4 4 0 0 1 21 18v2"/></symbol>
-    <symbol id="i-certificate" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M9 13.5 7 22l5-3 5 3-2-8.5"/></symbol>
-    <symbol id="i-external-link" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
-    <symbol id="i-player-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
-  </defs>
-</svg>
-
-<section class="hero">
-  <div class="wrap hero-inner">
-    <div class="hero-copy">
-      <div class="hero-eyebrow">1st Legislature &middot; 2026 Session</div>
-      <h1>Every bill, vote, and statute in the State of Michigan.</h1>
-      <p class="hero-sub">Search live legislation, browse the compiled laws, and see exactly how your state law makers voted &mdash; updated the moment the gavel falls.</p>
-      <div class="hero-search">
-        <select aria-label="Search category">
-          <option>Bills &amp; Resolutions</option>
-          <option>Compiled Laws</option>
-          <option>Legislators</option>
-          <option>Public Acts</option>
-        </select>
-        <input type="text" placeholder="Search by bill number, keyword, or topic&hellip;"/>
-        <button type="button">Search</button>
-      </div>
-      <div class="hero-links">
-        <a href="https://miservices.github.io/legislature/bills/">Recent bill activity</a>
-        <a href="https://miservices.github.io/legislature/calendar/">Floor calendar</a>
-        <a href="https://miservices.github.io/legislature/legislators/">Find your legislator</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<div class="wrap">
-<div class="page-body">
-  <main>
-
-    <p class="section-label">Quick access</p>
-    <div class="quick-nav">
-      <a class="qn-item" href="https://miservices.github.io/legislature/bills/">
-        <svg class="icon" aria-hidden="true"><use href="#i-file-description"/></svg>
-        <div class="qn-item-text"><div class="title">Recent bill activity</div><div class="sub">Bills introduced &amp; moved</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-      <a class="qn-item" href="https://miservices.github.io/legislature/calendar/">
-        <svg class="icon" aria-hidden="true"><use href="#i-calendar-event"/></svg>
-        <div class="qn-item-text"><div class="title">Calendar</div><div class="sub">Floor schedule</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-      <a class="qn-item" href="https://miservices.github.io/legislature/mcl/">
-        <svg class="icon" aria-hidden="true"><use href="#i-book-2"/></svg>
-        <div class="qn-item-text"><div class="title">Michigan compiled laws (statutes)</div><div class="sub">Browse compiled law by chapter</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-      <a class="qn-item" href="https://miservices.github.io/legislature/public-acts/">
-        <svg class="icon" aria-hidden="true"><use href="#i-writing"/></svg>
-        <div class="qn-item-text"><div class="title">Public acts</div><div class="sub">Bills signed into law</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-      <a class="qn-item" href="https://miservices.github.io/legislature/sos/executive-reorganization-orders/">
-        <svg class="icon" aria-hidden="true"><use href="#i-lock-open"/></svg>
-        <div class="qn-item-text"><div class="title">Executive orders</div><div class="sub">Governor directives</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-      <a class="qn-item" href="https://miservices.github.io/legislature/constitution/">
-        <svg class="icon" aria-hidden="true"><use href="#i-certificate"/></svg>
-        <div class="qn-item-text"><div class="title">Michigan Constitution</div><div class="sub">Full text, 1963</div></div>
-        <svg class="icon qn-arrow" aria-hidden="true"><use href="#i-arrow-right"/></svg>
-      </a>
-    </div>
-
-    <div class="activity-head">
-      <h2>Recent legislative activity</h2>
-      <a href="https://miservices.github.io/legislature/bills/">View all activity <svg class="icon" style="font-size:12px;vertical-align:-1px" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
-    </div>
-    <div class="activity-list">
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2025-LB-4359">LB 4359</a><span class="ai-title">&mdash; Great Lakes Shoreline Erosion Response Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Presented to the Governor &middot; 3:00 PM</div>
-          <div class="ai-desc">Creates a rapid-response fund so coastal townships can shore up bluffs before the next big storm washes out the road.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2026-LB-5571">LB 5571</a><span class="ai-title">&mdash; Statewide Broadband Modernization Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Passed with immediate effect &middot; transmitted to the Governor</div>
-          <div class="ai-vote">Roll Call #211 &nbsp;&middot;&nbsp; Yeas 81 &nbsp;&middot;&nbsp; Nays 25</div>
-          <div class="ai-desc">Requires ISPs receiving state grants to bring fiber to every rural address by 2029, or forfeit the funding.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2026-LB-5995">LB 5995</a><span class="ai-title">&mdash; School Meal Debt Forgiveness Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Passed with immediate effect &middot; transmitted to the Governor</div>
-          <div class="ai-vote">Roll Call #210 &nbsp;&middot;&nbsp; Yeas 106 &nbsp;&middot;&nbsp; Nays 0</div>
-          <div class="ai-desc">Wipes out unpaid school lunch balances statewide and bans "lunch shaming" practices going forward.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2025-LB-5124">LB 5124</a><span class="ai-title">&mdash; Emergency Wolf Population Management Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Passed with immediate effect &middot; transmitted to the Governor</div>
-          <div class="ai-vote">Roll Call #209 &nbsp;&middot;&nbsp; Yeas 83 &nbsp;&middot;&nbsp; Nays 23</div>
-          <div class="ai-desc">Hands the DNR authority to issue limited culling permits in the Upper Peninsula after three straight years of livestock losses.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2025-LB-0301">LB 301</a><span class="ai-title">&mdash; Independent Auto Repair Fairness Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Passed third reading with immediate effect &middot; transmitted to the Governor</div>
-          <div class="ai-vote">Roll Call #207 &nbsp;&middot;&nbsp; Yeas 98 &nbsp;&middot;&nbsp; Nays 8</div>
-          <div class="ai-desc">Forces automakers to sell diagnostic tool access to independent mechanics on the same terms as dealerships.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2025-LB-0240">LB 240</a><span class="ai-title">&mdash; Concert Ticket Resale Transparency Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Passed with amendments &middot; immediate effect &middot; laid over one day under the rules</div>
-          <div class="ai-desc">Caps resale markups at 20% over face value and requires bots-vs-humans reporting from resale platforms.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2026-LB-6079">LB 6079</a><span class="ai-title">&mdash; Rural Bridge Weight Limit Modernization Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Introduced by Legislator Jason Morgan &middot; referred to Committee on Transportation &amp; Infrastructure</div>
-          <div class="ai-desc">Orders a statewide re-survey of 1950s-era bridge ratings after a grain truck went through a deck outside Alma.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2026-LB-6078">LB 6078</a><span class="ai-title">&mdash; Short-Term Rental Neighbor Notice Act</span><span class="chip chip-bill">Bill</span></div>
-          <div class="ai-action">Introduced by Legislator Curtis VanderWall &middot; referred to Committee on Regulatory Reform</div>
-          <div class="ai-desc">Would require hosts to notify adjacent property owners before listing a home for short-term rental.</div>
-        </div>
-      </div>
-      <div class="activity-item">
-        <div class="ai-date"><span class="day">11</span><span class="mon">Jun</span></div>
-        <div class="ai-body">
-          <div class="ai-bill"><a href="https://legislature.mi.gov/Home/GetObject?ObjectName=2026-LR-0331">LR 331</a><span class="ai-title">&mdash; Honoring the 2026 State Cherry Pie Champion</span><span class="chip chip-r">Resolution</span></div>
-          <div class="ai-action">Introduced by Legislator Steve Frisbie &middot; adopted</div>
-          <div class="ai-desc">A unanimous, entirely ceremonial tribute &mdash; and the closest thing this chamber has to a unanimous consent day.</div>
-        </div>
-      </div>
-    </div>
-
-  </main>
-
-  <aside aria-label="Sidebar">
-
-    <div class="spotlight">
-      <h3>On the floor Tuesday</h3>
-      <p>LB 6041, the Data Center Water Use Disclosure Act, gets its first floor vote &mdash; the fight over Great Lakes water rights for AI data centers finally reaches the chamber.</p>
-      <a href="https://miservices.github.io/legislature/calendar/">View the full calendar &rarr;</a>
-    </div>
-
-    <div class="sidebar-card">
-      <div class="sidebar-card-head"><h3>Session at a glance</h3></div>
-      <div class="stats-grid">
-        <div class="stat-box"><div class="n">First</div><div class="l">Legislature</div></div>
-        <div class="stat-box"><div class="n">PA 16</div><div class="l">Latest act</div></div>
-        <div class="stat-box"><div class="n">16</div><div class="l">Legislators</div></div>
-        <div class="stat-box"><div class="n">1</div><div class="l">Unicameral chamber</div></div>
-      </div>
-    </div>
-
-    <div class="sidebar-card">
-      <div class="sidebar-card-head"><h3>Legislature</h3></div>
-      <div class="sidebar-card-body">
-        <a class="sc-link" href="https://miservices.github.io/legislature/legislators/">Contact a legislator <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
-        <a class="sc-link" href="https://miservices.github.io/legislature/committees/">Committee meetings <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
-        <a class="sc-link" href="https://miservices.github.io/legislature/journals/">Journals <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
-      </div>
-    </div>
-
-  </aside>
-</div>
-</div>
-
-<footer>
-  <div class="wrap">
-    <p class="footer-copy">
-      This website is a free service of the Legislative Service Bureau in cooperation with the Michigan Legislature and Library of Michigan. This site is intended to provide accurate and timely legislative information to the citizens of the State of Michigan and other interested parties. Pursuant to Public Act 6, the Revised Statutes of 1846, the information codified under the Michigan Compiled Laws (MCL), Michigan Administrative Code (MAC), public acts (PA), executive orders, and executive reorganization orders constitutes the substance of Michigan law and is legally binding and considered the official record of state law, except in rare and narrowly defined circumstances recognized under applicable law. This information is subject to revision. If you believe this information is inaccurate, out-of-date, or incomplete, please contact us. This site is a simulated legislative interface and does not represent any real government body or authority.  
-    </p>
-  </div>
-</footer>
-</body>
-</html>
+<script src="https://legislature.migovt.org/shell.js"></script>
+<main id="main"><section class="hero"><div class="hero-in"><svg class="scene" viewBox="0 0 1000 500" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><defs><linearGradient id="e5s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050d20"/><stop offset=".6" stop-color="#16315e"/><stop offset="1" stop-color="#2f5a99"/></linearGradient><radialGradient id="e5g"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient><radialGradient id="e5m"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="e5r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14305c"/><stop offset="1" stop-color="#071a38"/></linearGradient></defs><rect width="1000" height="500" fill="url(#e5s)"/><circle cx="324" cy="45" r="0.8" fill="#fff" opacity="0.34"/><circle cx="536" cy="110" r="0.8" fill="#fff" opacity="0.85"/><circle cx="215" cy="26" r="1.8" fill="#fff" opacity="0.34"/><circle cx="91" cy="127" r="0.8" fill="#fff" opacity="0.87"/><circle cx="631" cy="175" r="0.8" fill="#fff" opacity="0.65"/><circle cx="397" cy="293" r="0.8" fill="#fff" opacity="0.63"/><circle cx="133" cy="126" r="0.8" fill="#fff" opacity="0.64"/><circle cx="560" cy="205" r="0.8" fill="#fff" opacity="0.65"/><circle cx="639" cy="112" r="0.8" fill="#fff" opacity="0.64"/><circle cx="619" cy="149" r="1.8" fill="#fff" opacity="0.77"/><circle cx="466" cy="277" r="1.3" fill="#fff" opacity="0.48"/><circle cx="794" cy="210" r="1" fill="#fff" opacity="0.35"/><circle cx="300" cy="149" r="1.3" fill="#fff" opacity="0.74"/><circle cx="288" cy="294" r="0.8" fill="#fff" opacity="0.61"/><circle cx="165" cy="103" r="1.8" fill="#fff" opacity="0.55"/><circle cx="962" cy="23" r="1.3" fill="#fff" opacity="0.50"/><circle cx="350" cy="149" r="1.8" fill="#fff" opacity="0.34"/><circle cx="94" cy="81" r="0.8" fill="#fff" opacity="0.34"/><circle cx="701" cy="194" r="1.8" fill="#fff" opacity="0.47"/><circle cx="386" cy="201" r="0.8" fill="#fff" opacity="0.86"/><circle cx="355" cy="183" r="1.8" fill="#fff" opacity="0.34"/><circle cx="768" cy="39" r="1" fill="#fff" opacity="0.54"/><circle cx="917" cy="149" r="1" fill="#fff" opacity="0.57"/><circle cx="549" cy="265" r="1.8" fill="#fff" opacity="0.82"/><circle cx="278" cy="125" r="1.3" fill="#fff" opacity="0.71"/><circle cx="380" cy="69" r="0.8" fill="#fff" opacity="0.41"/><circle cx="232" cy="70" r="1.8" fill="#fff" opacity="0.80"/><circle cx="182" cy="85" r="1" fill="#fff" opacity="0.55"/><circle cx="369" cy="170" r="1" fill="#fff" opacity="0.71"/><circle cx="515" cy="185" r="0.8" fill="#fff" opacity="0.57"/><circle cx="871" cy="286" r="1.8" fill="#fff" opacity="0.54"/><circle cx="394" cy="144" r="1.8" fill="#fff" opacity="0.34"/><circle cx="67" cy="63" r="1" fill="#fff" opacity="0.37"/><circle cx="601" cy="31" r="1" fill="#fff" opacity="0.62"/><circle cx="949" cy="184" r="0.8" fill="#fff" opacity="0.82"/><circle cx="614" cy="45" r="1.3" fill="#fff" opacity="0.87"/><circle cx="602" cy="142" r="0.8" fill="#fff" opacity="0.81"/><circle cx="993" cy="140" r="1.8" fill="#fff" opacity="0.49"/><circle cx="144" cy="225" r="1.3" fill="#fff" opacity="0.59"/><circle cx="692" cy="155" r="1" fill="#fff" opacity="0.87"/><circle cx="528" cy="44" r="0.8" fill="#fff" opacity="0.75"/><circle cx="298" cy="193" r="0.8" fill="#fff" opacity="0.72"/><circle cx="261" cy="110" r="1" fill="#fff" opacity="0.51"/><circle cx="223" cy="162" r="1.3" fill="#fff" opacity="0.68"/><circle cx="613" cy="237" r="1" fill="#fff" opacity="0.78"/><circle cx="818" cy="222" r="1" fill="#fff" opacity="0.42"/><circle cx="493" cy="219" r="0.8" fill="#fff" opacity="0.77"/><circle cx="472" cy="58" r="1.3" fill="#fff" opacity="0.57"/><circle cx="937" cy="296" r="1.3" fill="#fff" opacity="0.35"/><circle cx="102" cy="141" r="1.3" fill="#fff" opacity="0.42"/><circle cx="624" cy="270" r="0.8" fill="#fff" opacity="0.59"/><circle cx="653" cy="240" r="0.8" fill="#fff" opacity="0.80"/><circle cx="120" cy="117" r="1" fill="#fff" opacity="0.59"/><circle cx="179" cy="237" r="1.3" fill="#fff" opacity="0.35"/><circle cx="946" cy="217" r="1.8" fill="#fff" opacity="0.54"/><circle cx="947" cy="217" r="1" fill="#fff" opacity="0.90"/><circle cx="28" cy="177" r="1.8" fill="#fff" opacity="0.78"/><circle cx="146" cy="248" r="1.8" fill="#fff" opacity="0.69"/><circle cx="350" cy="165" r="1" fill="#fff" opacity="0.31"/><circle cx="799" cy="218" r="0.8" fill="#fff" opacity="0.62"/><circle cx="934" cy="130" r="1" fill="#fff" opacity="0.80"/><circle cx="211" cy="76" r="1.3" fill="#fff" opacity="0.60"/><circle cx="764" cy="98" r="1.8" fill="#fff" opacity="0.80"/><circle cx="61" cy="222" r="1.8" fill="#fff" opacity="0.70"/><circle cx="815" cy="155" r="1" fill="#fff" opacity="0.62"/><circle cx="524" cy="6" r="1.8" fill="#fff" opacity="0.77"/><circle cx="609" cy="233" r="1" fill="#fff" opacity="0.40"/><circle cx="473" cy="218" r="0.8" fill="#fff" opacity="0.50"/><circle cx="518" cy="167" r="0.8" fill="#fff" opacity="0.83"/><circle cx="57" cy="57" r="0.8" fill="#fff" opacity="0.76"/><circle cx="508" cy="169" r="0.8" fill="#fff" opacity="0.57"/><circle cx="613" cy="152" r="1" fill="#fff" opacity="0.72"/><circle cx="452" cy="160" r="1.8" fill="#fff" opacity="0.60"/><circle cx="248" cy="157" r="1.3" fill="#fff" opacity="0.85"/><circle cx="893" cy="61" r="1.8" fill="#fff" opacity="0.38"/><circle cx="122" cy="133" r="0.8" fill="#fff" opacity="0.70"/><circle cx="428" cy="64" r="1.3" fill="#fff" opacity="0.77"/><circle cx="897" cy="46" r="1.3" fill="#fff" opacity="0.39"/><circle cx="883" cy="290" r="1" fill="#fff" opacity="0.75"/><circle cx="94" cy="265" r="1" fill="#fff" opacity="0.89"/><circle cx="832" cy="48" r="1.8" fill="#fff" opacity="0.90"/><circle cx="404" cy="126" r="1.3" fill="#fff" opacity="0.49"/><circle cx="722" cy="6" r="1.8" fill="#fff" opacity="0.56"/><circle cx="18" cy="99" r="1.3" fill="#fff" opacity="0.61"/><circle cx="64" cy="296" r="1" fill="#fff" opacity="0.88"/><circle cx="105" cy="80" r="0.8" fill="#fff" opacity="0.84"/><circle cx="182" cy="227" r="1.8" fill="#fff" opacity="0.81"/><circle cx="676" cy="284" r="1.8" fill="#fff" opacity="0.39"/><circle cx="919" cy="171" r="1.3" fill="#fff" opacity="0.35"/><circle cx="58" cy="206" r="1.8" fill="#fff" opacity="0.84"/><circle cx="880" cy="92" r="70" fill="url(#e5m)"/><circle cx="880" cy="92" r="28" fill="#f7f1d8"/><circle cx="890" cy="84" r="28" fill="#050d20" opacity=".0"/><rect x="100" y="208" width="53" height="190" fill="#0c1d3d"/><rect x="128" y="216" width="5" height="6" fill="#ffd36e" opacity="0.89"/><rect x="139" y="216" width="5" height="6" fill="#ffd36e" opacity="0.89"/><rect x="106" y="240" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="128" y="240" width="5" height="6" fill="#ffd36e" opacity="0.55"/><rect x="139" y="240" width="5" height="6" fill="#ffd36e" opacity="0.52"/><rect x="106" y="252" width="5" height="6" fill="#ffd36e" opacity="0.64"/><rect x="117" y="252" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="128" y="252" width="5" height="6" fill="#ffd36e" opacity="0.73"/><rect x="139" y="252" width="5" height="6" fill="#ffd36e" opacity="0.66"/><rect x="106" y="264" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="117" y="264" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="139" y="264" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="117" y="276" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="139" y="312" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="106" y="324" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="117" y="324" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="128" y="324" width="5" height="6" fill="#ffd36e" opacity="0.88"/><rect x="117" y="336" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="128" y="336" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="139" y="336" width="5" height="6" fill="#ffd36e" opacity="0.70"/><rect x="106" y="348" width="5" height="6" fill="#ffd36e" opacity="0.93"/><rect x="139" y="348" width="5" height="6" fill="#ffd36e" opacity="0.93"/><rect x="106" y="360" width="5" height="6" fill="#ffd36e" opacity="0.66"/><rect x="117" y="360" width="5" height="6" fill="#ffd36e" opacity="0.67"/><rect x="106" y="372" width="5" height="6" fill="#ffd36e" opacity="0.73"/><rect x="117" y="372" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="128" y="372" width="5" height="6" fill="#ffd36e" opacity="0.68"/><rect x="139" y="372" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="106" y="384" width="5" height="6" fill="#ffd36e" opacity="0.60"/><rect x="158" y="279" width="74" height="119" fill="#0f2447"/><rect x="186" y="287" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="197" y="287" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="175" y="311" width="5" height="6" fill="#ffd36e" opacity="0.81"/><rect x="164" y="323" width="5" height="6" fill="#ffd36e" opacity="0.52"/><rect x="219" y="323" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="175" y="335" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="197" y="335" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="219" y="335" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="208" y="347" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="219" y="347" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="186" y="359" width="5" height="6" fill="#ffd36e" opacity="0.91"/><rect x="197" y="359" width="5" height="6" fill="#ffd36e" opacity="0.52"/><rect x="219" y="359" width="5" height="6" fill="#ffd36e" opacity="0.77"/><rect x="208" y="371" width="5" height="6" fill="#ffd36e" opacity="0.72"/><rect x="175" y="383" width="5" height="6" fill="#ffd36e" opacity="0.60"/><rect x="208" y="383" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="236" y="289" width="48" height="109" fill="#0c1d3d"/><rect x="253" y="297" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="253" y="309" width="5" height="6" fill="#ffd36e" opacity="0.59"/><rect x="275" y="309" width="5" height="6" fill="#ffd36e" opacity="0.76"/><rect x="242" y="321" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="264" y="321" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="264" y="333" width="5" height="6" fill="#ffd36e" opacity="0.90"/><rect x="242" y="345" width="5" height="6" fill="#ffd36e" opacity="0.50"/><rect x="275" y="345" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="253" y="357" width="5" height="6" fill="#ffd36e" opacity="0.88"/><rect x="264" y="357" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="242" y="369" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="275" y="369" width="5" height="6" fill="#ffd36e" opacity="0.67"/><rect x="286" y="293" width="39" height="105" fill="#0c1d3d"/><rect x="292" y="301" width="5" height="6" fill="#ffd36e" opacity="0.80"/><rect x="314" y="301" width="5" height="6" fill="#ffd36e" opacity="0.94"/><rect x="303" y="313" width="5" height="6" fill="#ffd36e" opacity="0.85"/><rect x="303" y="325" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="314" y="337" width="5" height="6" fill="#ffd36e" opacity="0.54"/><rect x="292" y="361" width="5" height="6" fill="#ffd36e" opacity="0.89"/><rect x="303" y="373" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="314" y="373" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="304" y="277" width="2" height="16" fill="#0c1d3d"/><rect x="328" y="243" width="71" height="155" fill="#0f2447"/><rect x="334" y="251" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="345" y="251" width="5" height="6" fill="#ffd36e" opacity="0.73"/><rect x="367" y="263" width="5" height="6" fill="#ffd36e" opacity="0.58"/><rect x="389" y="263" width="5" height="6" fill="#ffd36e" opacity="0.67"/><rect x="345" y="275" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="389" y="275" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="356" y="299" width="5" height="6" fill="#ffd36e" opacity="0.90"/><rect x="334" y="311" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="356" y="311" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="345" y="323" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="345" y="335" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="367" y="335" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="345" y="347" width="5" height="6" fill="#ffd36e" opacity="0.85"/><rect x="356" y="347" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="378" y="347" width="5" height="6" fill="#ffd36e" opacity="0.82"/><rect x="378" y="359" width="5" height="6" fill="#ffd36e" opacity="0.64"/><rect x="334" y="371" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="356" y="371" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="378" y="371" width="5" height="6" fill="#ffd36e" opacity="0.64"/><rect x="334" y="383" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="356" y="383" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="378" y="383" width="5" height="6" fill="#ffd36e" opacity="0.59"/><rect x="399" y="299" width="52" height="99" fill="#12294f"/><rect x="438" y="319" width="5" height="6" fill="#ffd36e" opacity="0.63"/><rect x="416" y="331" width="5" height="6" fill="#ffd36e" opacity="0.72"/><rect x="427" y="331" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="438" y="331" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="405" y="343" width="5" height="6" fill="#ffd36e" opacity="0.90"/><rect x="416" y="343" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="427" y="355" width="5" height="6" fill="#ffd36e" opacity="0.77"/><rect x="405" y="367" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="405" y="379" width="5" height="6" fill="#ffd36e" opacity="0.70"/><rect x="427" y="379" width="5" height="6" fill="#ffd36e" opacity="0.55"/><rect x="438" y="379" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="405" y="391" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="438" y="391" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="746" y="280" width="49" height="118" fill="#0f2447"/><rect x="763" y="288" width="5" height="6" fill="#ffd36e" opacity="0.86"/><rect x="774" y="288" width="5" height="6" fill="#ffd36e" opacity="0.82"/><rect x="785" y="288" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="763" y="312" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="774" y="324" width="5" height="6" fill="#ffd36e" opacity="0.59"/><rect x="785" y="324" width="5" height="6" fill="#ffd36e" opacity="0.77"/><rect x="785" y="336" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="774" y="348" width="5" height="6" fill="#ffd36e" opacity="0.82"/><rect x="774" y="360" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="785" y="360" width="5" height="6" fill="#ffd36e" opacity="0.82"/><rect x="763" y="384" width="5" height="6" fill="#ffd36e" opacity="0.72"/><rect x="774" y="384" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="785" y="384" width="5" height="6" fill="#ffd36e" opacity="0.81"/><rect x="769" y="264" width="2" height="16" fill="#0f2447"/><rect x="796" y="218" width="56" height="180" fill="#0f2447"/><rect x="813" y="238" width="5" height="6" fill="#ffd36e" opacity="0.68"/><rect x="813" y="250" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="824" y="250" width="5" height="6" fill="#ffd36e" opacity="0.53"/><rect x="802" y="262" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="835" y="262" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="824" y="274" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="824" y="286" width="5" height="6" fill="#ffd36e" opacity="0.63"/><rect x="835" y="286" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="802" y="298" width="5" height="6" fill="#ffd36e" opacity="0.70"/><rect x="813" y="298" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="824" y="298" width="5" height="6" fill="#ffd36e" opacity="0.91"/><rect x="835" y="298" width="5" height="6" fill="#ffd36e" opacity="0.53"/><rect x="802" y="310" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="835" y="310" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="802" y="322" width="5" height="6" fill="#ffd36e" opacity="0.50"/><rect x="824" y="322" width="5" height="6" fill="#ffd36e" opacity="0.70"/><rect x="813" y="334" width="5" height="6" fill="#ffd36e" opacity="0.52"/><rect x="802" y="346" width="5" height="6" fill="#ffd36e" opacity="0.53"/><rect x="824" y="346" width="5" height="6" fill="#ffd36e" opacity="0.77"/><rect x="813" y="358" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="802" y="370" width="5" height="6" fill="#ffd36e" opacity="0.65"/><rect x="813" y="370" width="5" height="6" fill="#ffd36e" opacity="0.95"/><rect x="824" y="370" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="852" y="324" width="49" height="74" fill="#0f2447"/><rect x="869" y="332" width="5" height="6" fill="#ffd36e" opacity="0.55"/><rect x="869" y="344" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="858" y="356" width="5" height="6" fill="#ffd36e" opacity="0.64"/><rect x="880" y="356" width="5" height="6" fill="#ffd36e" opacity="0.75"/><rect x="858" y="380" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="869" y="380" width="5" height="6" fill="#ffd36e" opacity="0.50"/><rect x="904" y="215" width="72" height="183" fill="#0f2447"/><rect x="921" y="223" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="965" y="223" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="932" y="235" width="5" height="6" fill="#ffd36e" opacity="0.63"/><rect x="965" y="235" width="5" height="6" fill="#ffd36e" opacity="0.72"/><rect x="932" y="247" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="910" y="259" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="965" y="259" width="5" height="6" fill="#ffd36e" opacity="0.85"/><rect x="910" y="271" width="5" height="6" fill="#ffd36e" opacity="0.68"/><rect x="943" y="271" width="5" height="6" fill="#ffd36e" opacity="0.60"/><rect x="921" y="283" width="5" height="6" fill="#ffd36e" opacity="0.61"/><rect x="954" y="283" width="5" height="6" fill="#ffd36e" opacity="0.75"/><rect x="910" y="295" width="5" height="6" fill="#ffd36e" opacity="0.88"/><rect x="921" y="295" width="5" height="6" fill="#ffd36e" opacity="0.77"/><rect x="954" y="295" width="5" height="6" fill="#ffd36e" opacity="0.69"/><rect x="954" y="307" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="910" y="319" width="5" height="6" fill="#ffd36e" opacity="0.84"/><rect x="943" y="319" width="5" height="6" fill="#ffd36e" opacity="0.71"/><rect x="954" y="319" width="5" height="6" fill="#ffd36e" opacity="0.56"/><rect x="910" y="331" width="5" height="6" fill="#ffd36e" opacity="0.70"/><rect x="932" y="331" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="943" y="331" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="910" y="343" width="5" height="6" fill="#ffd36e" opacity="0.73"/><rect x="943" y="343" width="5" height="6" fill="#ffd36e" opacity="0.89"/><rect x="921" y="355" width="5" height="6" fill="#ffd36e" opacity="0.94"/><rect x="965" y="355" width="5" height="6" fill="#ffd36e" opacity="0.85"/><rect x="921" y="367" width="5" height="6" fill="#ffd36e" opacity="0.66"/><rect x="943" y="367" width="5" height="6" fill="#ffd36e" opacity="0.90"/><rect x="954" y="367" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="965" y="367" width="5" height="6" fill="#ffd36e" opacity="0.73"/><rect x="921" y="379" width="5" height="6" fill="#ffd36e" opacity="0.62"/><rect x="943" y="379" width="5" height="6" fill="#ffd36e" opacity="0.52"/><rect x="954" y="379" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="932" y="391" width="5" height="6" fill="#ffd36e" opacity="0.85"/><rect x="943" y="391" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="980" y="254" width="69" height="144" fill="#12294f"/><rect x="997" y="262" width="5" height="6" fill="#ffd36e" opacity="0.95"/><rect x="986" y="274" width="5" height="6" fill="#ffd36e" opacity="0.95"/><rect x="986" y="286" width="5" height="6" fill="#ffd36e" opacity="0.83"/><rect x="997" y="286" width="5" height="6" fill="#ffd36e" opacity="0.87"/><rect x="1008" y="286" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="997" y="298" width="5" height="6" fill="#ffd36e" opacity="0.50"/><rect x="1008" y="298" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="1008" y="310" width="5" height="6" fill="#ffd36e" opacity="0.60"/><rect x="1030" y="310" width="5" height="6" fill="#ffd36e" opacity="0.50"/><rect x="997" y="322" width="5" height="6" fill="#ffd36e" opacity="0.66"/><rect x="1008" y="322" width="5" height="6" fill="#ffd36e" opacity="0.76"/><rect x="1030" y="322" width="5" height="6" fill="#ffd36e" opacity="0.78"/><rect x="997" y="334" width="5" height="6" fill="#ffd36e" opacity="0.92"/><rect x="1008" y="334" width="5" height="6" fill="#ffd36e" opacity="0.57"/><rect x="1019" y="334" width="5" height="6" fill="#ffd36e" opacity="0.79"/><rect x="1008" y="346" width="5" height="6" fill="#ffd36e" opacity="0.51"/><rect x="986" y="370" width="5" height="6" fill="#ffd36e" opacity="0.91"/><rect x="997" y="370" width="5" height="6" fill="#ffd36e" opacity="0.74"/><rect x="1019" y="370" width="5" height="6" fill="#ffd36e" opacity="0.53"/><rect x="986" y="382" width="5" height="6" fill="#ffd36e" opacity="0.75"/><rect x="1008" y="382" width="5" height="6" fill="#ffd36e" opacity="0.59"/><circle cx="620" cy="250" r="260" fill="url(#e5g)"/><g transform="translate(276.0,26) scale(0.86)"><defs><linearGradient id="e5d" x1="0" x2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".55" stop-color="#f1e2b8"/><stop offset="1" stop-color="#c9b98e"/></linearGradient><pattern id="e5w" width="12" height="16" patternUnits="userSpaceOnUse"><rect x="3" y="4" width="6" height="9" fill="#ffd36e" opacity="1"/></pattern></defs><rect x="178" y="340" width="444" height="100" fill="#e8dcb5"/><rect x="178" y="334" width="444" height="8" fill="#fff3cf"/><rect x="178" y="340" width="444" height="100" fill="url(#e5w)" opacity=".8"/><rect x="344" y="196" width="112" height="112" fill="#e8dcb5"/><rect x="296" y="298" width="208" height="142" fill="#efe4c0"/><polygon points="288,298 400,246 512,298" fill="#fff3cf"/><polygon points="304,296 400,252 496,296" fill="#b5a47a"/><rect x="318" y="298" width="12" height="96" fill="#fff6dc"/><rect x="327" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="347" y="298" width="12" height="96" fill="#fff6dc"/><rect x="356" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="376" y="298" width="12" height="96" fill="#fff6dc"/><rect x="385" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="405" y="298" width="12" height="96" fill="#fff6dc"/><rect x="414" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="434" y="298" width="12" height="96" fill="#fff6dc"/><rect x="443" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="463" y="298" width="12" height="96" fill="#fff6dc"/><rect x="472" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="492" y="298" width="12" height="96" fill="#fff6dc"/><rect x="501" y="298" width="3" height="96" fill="#b5a47a" opacity=".6"/><rect x="300" y="392" width="200" height="8" fill="#d8c898"/><rect x="296" y="400" width="208" height="40" fill="#e0d2a8"/><rect x="280" y="430" width="240" height="10" fill="#cdbd8c"/><rect x="268" y="438" width="264" height="8" fill="#b9a874"/><rect x="372" y="340" width="56" height="52" fill="#ffd36e"/><path d="M372 340 Q400 312 428 340Z" fill="#fff3cf"/><rect x="352" y="204" width="6" height="40" fill="#fff6dc"/><rect x="366" y="204" width="6" height="40" fill="#fff6dc"/><rect x="380" y="204" width="6" height="40" fill="#fff6dc"/><rect x="394" y="204" width="6" height="40" fill="#fff6dc"/><rect x="408" y="204" width="6" height="40" fill="#fff6dc"/><rect x="422" y="204" width="6" height="40" fill="#fff6dc"/><rect x="436" y="204" width="6" height="40" fill="#fff6dc"/><rect x="338" y="190" width="124" height="9" fill="#fff3cf"/><rect x="342" y="199" width="116" height="3" fill="#b5a47a" opacity=".7"/><path d="M346 190 C346 140 364 112 380 104 L420 104 C436 112 454 140 454 190 Z" fill="url(#e5d)"/><path d="M348.0 190 Q356.0 130 380.0 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M365.3 190 Q370.7 130 386.7 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M382.7 190 Q385.3 130 393.3 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M400.0 190 Q400.0 130 400.0 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M417.3 190 Q414.7 130 406.7 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M434.6 190 Q429.3 130 413.4 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M452.0 190 Q444.0 130 420.0 104" stroke="#b5a47a" stroke-width="1.5" fill="none"/><path d="M352 168 Q400 150 448 168" stroke="#b5a47a" stroke-width="1.4" fill="none" opacity=".8"/><path d="M360 146 Q400 130 440 146" stroke="#b5a47a" stroke-width="1.2" fill="none" opacity=".7"/><rect x="376" y="99" width="48" height="6" rx="2" fill="#f2b632"/><rect x="380" y="92" width="40" height="8" fill="#f1e2b8"/><rect x="385" y="65" width="30" height="26" fill="#d6c797"/><rect x="387.0" y="66" width="3.6" height="26" fill="#fff3cf"/><rect x="393.6" y="66" width="3.6" height="26" fill="#fff3cf"/><rect x="400.2" y="66" width="3.6" height="26" fill="#fff3cf"/><rect x="406.8" y="66" width="3.6" height="26" fill="#fff3cf"/><rect x="413.4" y="66" width="3.6" height="26" fill="#fff3cf"/><rect x="383" y="58" width="34" height="8" fill="#fff3cf"/><rect x="381" y="55" width="38" height="4" fill="#f2b632"/><path d="M385 55 C385 42 392 35 400 32 C408 35 415 42 415 55 Z" fill="url(#e5d)"/><circle cx="400" cy="30" r="3.4" fill="#f2b632"/><rect x="398.4" y="5" width="3.2" height="28" rx="1" fill="#4a4438"/><circle cx="400" cy="5" r="2.6" fill="#f2b632"/><path d="M401 8 h20 l-5 6 l5 6 h-20z" fill="#1d4f9c"/></g><rect y="392" width="1000" height="22" fill="#0e2418"/><rect y="392" width="1000" height="3" fill="#1d3d2a"/><rect y="414" width="1000" height="86" fill="url(#e5r)"/><rect x="652" y="420" width="61" height="2.5" rx="1" fill="#ffd36e" opacity="0.22"/><rect x="655" y="425" width="90" height="2.5" rx="1" fill="#ffd36e" opacity="0.42"/><rect x="614" y="430" width="62" height="2.5" rx="1" fill="#ffd36e" opacity="0.31"/><rect x="602" y="435" width="85" height="2.5" rx="1" fill="#ffd36e" opacity="0.22"/><rect x="664" y="440" width="41" height="2.5" rx="1" fill="#ffd36e" opacity="0.50"/><rect x="553" y="445" width="69" height="2.5" rx="1" fill="#ffd36e" opacity="0.24"/><rect x="730" y="450" width="86" height="2.5" rx="1" fill="#ffd36e" opacity="0.48"/><rect x="554" y="455" width="33" height="2.5" rx="1" fill="#ffd36e" opacity="0.39"/><rect x="670" y="460" width="71" height="2.5" rx="1" fill="#ffd36e" opacity="0.48"/><rect x="752" y="465" width="48" height="2.5" rx="1" fill="#ffd36e" opacity="0.48"/><rect x="730" y="470" width="35" height="2.5" rx="1" fill="#ffd36e" opacity="0.35"/><rect x="528" y="475" width="84" height="2.5" rx="1" fill="#ffd36e" opacity="0.45"/><rect x="537" y="480" width="40" height="2.5" rx="1" fill="#ffd36e" opacity="0.47"/><rect x="534" y="485" width="53" height="2.5" rx="1" fill="#ffd36e" opacity="0.38"/><rect x="446" y="420" width="54" height="2" rx="1" fill="#6fa6dc" opacity="0.29"/><rect x="964" y="426" width="54" height="2" rx="1" fill="#6fa6dc" opacity="0.22"/><rect x="526" y="432" width="41" height="2" rx="1" fill="#6fa6dc" opacity="0.12"/><rect x="143" y="438" width="58" height="2" rx="1" fill="#6fa6dc" opacity="0.16"/><rect x="881" y="444" width="52" height="2" rx="1" fill="#6fa6dc" opacity="0.19"/><rect x="623" y="450" width="43" height="2" rx="1" fill="#6fa6dc" opacity="0.15"/><rect x="148" y="456" width="24" height="2" rx="1" fill="#6fa6dc" opacity="0.23"/><rect x="259" y="462" width="59" height="2" rx="1" fill="#6fa6dc" opacity="0.25"/><rect x="147" y="468" width="26" height="2" rx="1" fill="#6fa6dc" opacity="0.24"/><rect x="157" y="474" width="23" height="2" rx="1" fill="#6fa6dc" opacity="0.13"/><rect x="857" y="480" width="50" height="2" rx="1" fill="#6fa6dc" opacity="0.16"/><rect x="941" y="486" width="41" height="2" rx="1" fill="#6fa6dc" opacity="0.24"/><g><rect x="125" y="354" width="10" height="50" fill="#3b2a1a"/><circle cx="130" cy="354" r="50" fill="#07140e"/><circle cx="112.5" cy="341.5" r="35.0" fill="#0b1d14" opacity=".9"/><circle cx="150.0" cy="359.0" r="30.0" fill="#0b1d14" opacity=".6"/></g><g><rect x="215" y="372" width="10" height="36" fill="#3b2a1a"/><circle cx="220" cy="372" r="36" fill="#07140e"/><circle cx="207.4" cy="363.0" r="25.2" fill="#0b1d14" opacity=".9"/><circle cx="234.4" cy="375.6" r="21.6" fill="#0b1d14" opacity=".6"/></g><g><rect x="935" y="352" width="10" height="52" fill="#3b2a1a"/><circle cx="940" cy="352" r="52" fill="#07140e"/><circle cx="921.8" cy="339.0" r="36.4" fill="#0b1d14" opacity=".9"/><circle cx="960.8" cy="357.2" r="31.2" fill="#0b1d14" opacity=".6"/></g><g><rect x="855" y="370" width="10" height="38" fill="#3b2a1a"/><circle cx="860" cy="370" r="38" fill="#07140e"/><circle cx="846.7" cy="360.5" r="26.6" fill="#0b1d14" opacity=".9"/><circle cx="875.2" cy="373.8" r="22.8" fill="#0b1d14" opacity=".6"/></g><g><rect x="468" y="336" width="3" height="62" fill="#050d20"/><rect x="462" y="330" width="15" height="9" rx="3" fill="#050d20"/><circle cx="469" cy="335" r="14" fill="#ffd36e" opacity=".5"/></g><g><rect x="780" y="336" width="3" height="62" fill="#050d20"/><rect x="774" y="330" width="15" height="9" rx="3" fill="#050d20"/><circle cx="781" cy="335" r="14" fill="#ffd36e" opacity=".5"/></g></svg><div class="w hero-t"><div class="tag">1st Legislature &middot; 2026 Regular Session</div><h1>Your Legislature.<br>Your Laws.</h1><p>Follow bills, read the Michigan Compiled Laws and meet the legislators who serve the whole state from a single chamber in Flint.</p><form class="srch" action="https://legislature.migovt.org/bills/" role="search"><label for="bq" style="position:absolute;left:-9999px">Search bills</label><input id="bq" name="q" type="search" placeholder="Search by bill number or keyword"><button type="submit">Search bills</button></form></div></div></section><div class="w"><div class="tiles"><a class="tile" href="https://legislature.migovt.org/legislators/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="18.5" cy="10" r="2.2"/><path d="M6.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M1.5 18c0-2.2 1.6-3.8 4-3.8M22.5 18c0-2.2-1.6-3.8-4-3.8"/></svg><span>Legislators</span></a><a class="tile" href="https://legislature.migovt.org/bills/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 15.5h7M9 8.5h3"/></svg><span>Bills</span></a><a class="tile" href="https://legislature.migovt.org/mcl/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5zM20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5a1.5 1.5 0 001.5-1.5z"/></svg><span>Compiled Laws</span></a><a class="tile" href="https://legislature.migovt.org/committees/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7.5 9h9M7.5 12h5"/></svg><span>Committees</span></a><a class="tile" href="https://legislature.migovt.org/public-acts/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.3 7.2 17.9l.9-5.4L4.2 8.7l5.4-.8z"/></svg><span>Public Acts</span></a><a class="tile" href="https://legislature.migovt.org/calendar/"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Session Calendar</span></a></div></div>
+<section class="w sec"><div class="h"><h2>Leadership</h2></div><div class="lead"><div class="p"><div class="ph">Portrait</div><b>Name</b><em>Speaker</em><span>Presides over the Legislature and refers bills.</span></div><div class="p"><div class="ph">Portrait</div><b>Name</b><em>Deputy Speaker</em><span>Presides in the Speaker's absence.</span></div><div class="p"><div class="ph">Portrait</div><b>Name</b><em>Speaker Pro Tempore</em><span>Presides when both are absent.</span></div><div class="p"><div class="ph">Portrait</div><b>Name</b><em>Clerk of the Legislature</em><span>Keeps the journal and the record. Not a legislator.</span></div></div></section>
+<section class="w sec"><div class="cta"><div><h2>Meet your legislators</h2><p>Every legislator is elected to serve the whole state. Browse the full roster, see who sits on which committee and read their records.</p></div><a class="btn g" href="https://legislature.migovt.org/legislators/">View the full roster</a></div></section>
+<section class="cmt"><div class="w"><div class="h"><h2>Committees</h2></div><div class="cc"><a href="https://legislature.migovt.org/committees/#judiciary">Judiciary<small>Standing committee · 8 members</small></a><a href="https://legislature.migovt.org/committees/#government-operations">Government Operations<small>Standing committee · 8 members</small></a><a href="https://legislature.migovt.org/committees/#oversight-ethics">Oversight and Ethics<small>Standing committee · 8 members</small></a><a href="https://legislature.migovt.org/committees/#public-safety-state-security">Public Safety and State Security<small>Standing committee · 8 members</small></a><a class="sp" href="https://legislature.migovt.org/committees/#appropriations">Appropriations<small>Special committee · voluntary</small></a><a class="sp" href="https://legislature.migovt.org/committees/#administrative-rules">Administrative Rules<small>Special committee · voluntary</small></a></div></div></section></main>
+</body></html>
