@@ -857,7 +857,7 @@ export async function mountAudit(ctx) {
 
   async function more() {
     const snap = await getDocs(last ? query(collection(db, AUDIT), orderBy("at", "desc"), startAfter(last), limit(PAGE)) : query(collection(db, AUDIT), orderBy("at", "desc"), limit(PAGE)));
-    snap.docs.forEach(d => rows.push({ _id: d.id, ...d.data(), _at: tsDate(d.data().at) || (d.data().at ? new Date(d.data().at) : null) }));
+    snap.docs.forEach(d => rows.push({ _id: d.id, ...d.data(), _at: tsDate(d.data().at) || (d.data().at ? new Date(d.data().at) : new Date()) }));
     last = snap.docs[snap.docs.length - 1] || last; if (snap.docs.length < PAGE) done = true;
   }
   const view = () => {
