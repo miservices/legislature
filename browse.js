@@ -38,7 +38,19 @@ export function badgeClass(s) {
 const badge = s => s ? `<span class="br-b ${badgeClass(s)}">${esc(s)}</span>` : "";
 /* Statute text: indent (a), (i), 1) and a) levels. */
 const indent = l => { const t = l.trim(); return /^\([a-z]\)/.test(t) ? 1 : /^\([ivxlcdm]+\)/i.test(t) ? 2 : /^\d+\)/.test(t) ? 3 : /^[a-z]\)/.test(t) ? 4 : 0; };
-export const lawText = text => String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `<div style="margin-left:${indent(l) * 25}px;margin-bottom:6px">${esc(l)}</div>`).join("");
+/* Turn citations in already-escaped text into links: MCL 750.13 (and "MCL 750.1, 750.2 and 750.3"), 2026 PA 15, R 1.1.
+   `known` (optional) is a Set of MCL cites that exist; when given, only those are linked. */
+const MCLC = "\\d+[A-Za-z]*\\.\\d+[A-Za-z]*";
+const MCL_RE = new RegExp("\\bMCL\\s+" + MCLC + "(?:\\([A-Za-z0-9]+\\))*(?:(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:to|through|and|or)\\s+)" + MCLC + "(?:\\([A-Za-z0-9]+\\))*)*", "g");
+export const linkCites = (html, known) => String(html)
+  .replace(MCL_RE, m => m.replace(new RegExp(MCLC + "(?:\\([A-Za-z0-9]+\\))*", "g"), (c, off) => {
+    const cite = c.replace(/\(.*$/, "");
+    if (known && !known.has(cite)) return c;
+    return `<a class="br-cite" href="/mcl/#${cite}">${c}</a>`;
+  }))
+  .replace(/\b(\d{4})\s+PA\s+(\d+)\b/g, (m, y, n) => `<a class="br-cite" href="/public-acts/#${y}-${n}">${m}</a>`)
+  .replace(/\bR\s+(\d+\.\d+[a-z]*)\b/g, (m, r) => `<a class="br-cite" href="/mac/#${encodeURIComponent("R " + r)}">${m}</a>`);
+export const lawText = (text, known) => String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `<div style="margin-left:${indent(l) * 25}px;margin-bottom:6px">${linkCites(esc(l), known)}</div>`).join("");
 
 const CSS = `
 .br-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 20px}
@@ -63,7 +75,7 @@ const CSS = `
 .br-sub{color:#5d6b80;font-size:14.5px}
 .br-h{font:700 11px inherit;letter-spacing:.1em;text-transform:uppercase;color:var(--navy);margin:26px 0 10px;padding-bottom:7px;border-bottom:1px solid #e3e8f0}
 .br-prose{background:#f7f9fc;border:1px solid #e0e6ef;border-left:3px solid var(--navy);border-radius:12px;padding:14px 18px;white-space:pre-wrap;line-height:1.7}
-.br-law{font-family:Georgia,serif;line-height:1.7}
+.br-law{line-height:1.7;font-size:16px}.br-cite{color:var(--navy);text-decoration:underline;text-decoration-color:#b8892b;text-underline-offset:3px;font-weight:600}.br-cite:hover{background:#f4ecd8}
 .br-docs{display:flex;gap:8px;flex-wrap:wrap}
 .br-doc{display:inline-flex;padding:8px 16px;border:1px solid #aab6c8;border-radius:99px;background:#f4f7fb;font-size:14px;font-weight:600;color:var(--navy)}
 .br-doc:hover{background:#e4ebf6;border-color:var(--navy);text-decoration:none}
@@ -77,7 +89,7 @@ const CSS = `
 .br-st.done i{background:var(--navy);border-color:var(--navy);color:#fff}.br-st.done:before,.br-st.cur:before{background:var(--navy)}.br-st.done,.br-st.cur{color:var(--navy)}
 .br-st.cur i{background:var(--gold2);border-color:var(--gold);color:#2b1e00}
 .br-st.fail i{background:#a32d2d;border-color:#a32d2d;color:#fff}.br-st.fail{color:#a32d2d}.br-st.fail:before{background:#a32d2d}.br-st.warn i{background:#d9a21b;border-color:#b8892b;color:#2b1e00}
-.br-tabs{display:flex;gap:2px;border-bottom:2px solid var(--navy);margin:20px 0 18px;overflow-x:auto}.br-tabs button{font:600 14.5px inherit;border:0;background:none;padding:10px 16px;cursor:pointer;color:#5d6b80;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}.br-tabs button:hover{color:var(--navy)}.br-tabs button.on{color:var(--navy);border-bottom-color:var(--gold2,#c8a24a)}.br-tabs i{font-style:normal;font-size:12px;background:#e6ebf3;color:#43526b;border-radius:99px;padding:1px 8px;margin-left:6px}
+.br-tabs{display:flex;gap:2px;border-bottom:2px solid var(--navy);margin:20px 0 18px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.br-tabs::-webkit-scrollbar{display:none}.br-tabs button{font:600 14.5px inherit;border:0;background:none;padding:10px 16px;cursor:pointer;color:#5d6b80;border-bottom:3px solid transparent;white-space:nowrap}.br-tabs button:hover{color:var(--navy)}.br-tabs button.on{color:var(--navy);border-bottom-color:var(--gold2,#c8a24a)}.br-tabs i{font-style:normal;font-size:12px;background:#e6ebf3;color:#43526b;border-radius:99px;padding:1px 8px;margin-left:6px}
 .br-pane{display:none}.br-pane.on{display:block}.br-lst{width:100%;border-collapse:collapse;font-size:14.5px}.br-lst th{text-align:left;font:700 11px inherit;letter-spacing:.1em;text-transform:uppercase;color:#5d6b80;padding:8px 12px;border-bottom:2px solid #dde3ec}.br-lst td{padding:11px 12px;border-bottom:1px solid #eef1f6;vertical-align:top}.br-lst tr:hover td{background:#f8fafd}.br-none{color:#8793a3;padding:6px 0}.br-notes{white-space:pre-wrap;font-size:15px;line-height:1.65}
 .br-tl{border-left:2px solid var(--navy);margin-left:6px}
 .br-tl div{position:relative;padding:8px 0 8px 18px;font-size:14.5px}.br-tl div:before{content:"";position:absolute;left:-7px;top:15px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--navy)}.br-tl div.last:before{background:var(--gold2);border-color:var(--gold)}
@@ -288,7 +300,7 @@ export async function startLaw({ mode }) {
     const notes = String(s.notes || "").trim();
     const tab = (k, name, n, on) => `<button type="button" data-tab="${k}" class="${on ? "on" : ""}">${name}${n != null ? `<i>${n}</i>` : ""}</button>`;
     return `<div class="br-tabs" role="tablist">${tab("text", "Text", null, true)}${tab("hist", "History", hist.length)}${tab("amend", "Amendments", amend.length)}${tab("cited", "Cited by", cited.length)}${tab("notes", "Notes", notes ? 1 : 0)}</div>
-      <div class="br-pane on" data-pane="text"><div class="br-law">${lawText(s.text) || '<p style="color:#8793a3">No text is on file for this section.</p>'}</div></div>
+      <div class="br-pane on" data-pane="text"><div class="br-law">${lawText(s.text, new Set(secList)) || '<p style="color:#8793a3">No text is on file for this section.</p>'}</div></div>
       <div class="br-pane" data-pane="hist">${hist.length ? `<table class="br-lst"><thead><tr><th>#</th><th>History</th></tr></thead><tbody>${hist.map((h, i) => `<tr><td style="width:44px;color:#8793a3">${i + 1}</td><td>${esc(h)}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No history is on file for this section.</div>'}</div>
       <div class="br-pane" data-pane="amend">${amend.length ? `<table class="br-lst"><thead><tr><th>Public Act</th><th>Title</th><th>Effective</th></tr></thead><tbody>${amend.map(a => `<tr><td style="white-space:nowrap"><a href="/public-acts/#${esc(a.number != null && a.year ? a.year + "-" + a.number : a.id)}">${esc(a.year ? a.year + " PA " + a.number : a.id)}</a></td><td>${esc(a.title || "")}</td><td style="white-space:nowrap">${esc(actDate(a))}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No public act has amended this section.</div>'}</div>
       <div class="br-pane" data-pane="cited">${cited.length ? `<table class="br-lst"><thead><tr><th>Section</th><th>Title</th></tr></thead><tbody>${cited.map(c => `<tr><td style="white-space:nowrap"><a href="#${esc(c)}">${esc(label(c))}</a></td><td>${esc(sections[c].title || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="br-none">No other section refers to this one.</div>'}</div>
